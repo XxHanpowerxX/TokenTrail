@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Block commits that stage large files. Enable once per clone:
+#   git config core.hooksPath .githooks
+# Bypass for a single commit (not recommended): git commit --no-verify
+exec bash "$(git rev-parse --show-toplevel)/scripts/check_large_files.sh" --staged
