@@ -1,0 +1,3 @@
+# Paths (globs) allowed to exceed the large-file limit. Keep this empty unless the team agrees.
+# Example:
+# docs/report/TokenTrail-report.pdf
