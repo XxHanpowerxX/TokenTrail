@@ -1,0 +1,47 @@
+name: Large file check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  large-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      LARGE_FILE_WARN_BYTES: 5242880    # 5 MiB  -> warning annotation
+      LARGE_FILE_MAX_BYTES: 20971520    # 20 MiB -> check fails
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # need history to inspect every commit in the push / PR
+          lfs: false
+
+      - name: Work out which commits to check
+        id: range
+        shell: bash
+        run: |
+          zero=0000000000000000000000000000000000000000
+          default="origin/${{ github.event.repository.default_branch }}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            range="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            before="${{ github.event.before }}"
+            after="${{ github.sha }}"
+            if [ "$before" != "$zero" ] && git cat-file -e "$before^{commit}" 2>/dev/null; then
+              range="$before..$after"                      # normal push
+            elif [ "${{ github.ref_name }}" != "${{ github.event.repository.default_branch }}" ] \
+                 && git rev-parse -q --verify "$default" >/dev/null; then
+              range="$default..$after"                     # new branch / force push
+            else
+              range="$after"                               # first push: whole history
+            fi
+          fi
+          echo "range=$range" >> "$GITHUB_OUTPUT"
+          echo "Checking blobs in: $range"
+
+      - name: Check for large files
+        run: bash scripts/check_large_files.sh "${{ steps.range.outputs.range }}"
