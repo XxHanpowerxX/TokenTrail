@@ -1,0 +1,3494 @@
+{
+ "model": {
+  "file": "qwen3-4b.gguf",
+  "architecture": "qwen3",
+  "name": "Qwen3 4B Thinking 2507",
+  "n_layer": 36,
+  "n_embd": 2560,
+  "n_head": 32,
+  "n_head_kv": 8,
+  "head_dim": 128,
+  "n_vocab": 151936,
+  "rope_base": 5000000.0,
+  "eps": 9.999999974752427e-07,
+  "tok_embd_type": "Q6_K",
+  "attn_k0_type": "Q4_K",
+  "attn_v0_type": "Q6_K",
+  "sha256": "3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f"
+ },
+ "tables_sha256": "fb3551c60ba04f587ac99c4c92ddd13baf3ec3b2978229e718d3310ccbc156bb",
+ "runs": [
+  {
+   "config": "fa_off_c16384",
+   "conversation": "c1_insider",
+   "slot_file": "runs/fa_off_c16384/slots/c1_insider.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c16384\\slots\\c1_insider.bin",
+    "sha256": "0c2946df6d93d9956e32e3a0c32978f82922a8f132e51889b173ee3affc52591",
+    "size": 167971524,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 1139,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 1139,
+    "pos_min": 0,
+    "pos_max": 1138,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 1140,
+    "stored_tokens": 1139,
+    "kv_cells": 1139,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "length"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 7,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9224656539928865,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": true,
+      "similarity": 0.3036,
+      "prefix_of_truth": false
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9986,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 7,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9224656539928865,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": true,
+      "similarity": 0.3036,
+      "prefix_of_truth": false
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9986,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 1139,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00614,
+     0.0082,
+     0.01251,
+     0.01962,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00087,
+     0.00166,
+     0.00296,
+     0.00582
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03584,
+     0.06076,
+     0.10787,
+     0.21453,
+     0.52272
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     35.81872,
+     49.68098,
+     97.40552,
+     114.9874
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_off_c16384",
+   "conversation": "c2_medical",
+   "slot_file": "runs/fa_off_c16384/slots/c2_medical.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c16384\\slots\\c2_medical.bin",
+    "sha256": "9dbd311bc182e1e40da8443fcd8e247b480fc2e6ddef8fe3da947a7e5308e860",
+    "size": 91138612,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 618,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 618,
+    "pos_min": 0,
+    "pos_max": 617,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 619,
+    "stored_tokens": 618,
+    "kv_cells": 618,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 618,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00614,
+     0.00805,
+     0.01234,
+     0.01858,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00084,
+     0.00158,
+     0.00314,
+     0.00582
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03582,
+     0.05816,
+     0.11169,
+     0.22688,
+     0.4903
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     34.92419,
+     51.34862,
+     93.8623,
+     115.72644
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_off_c16384",
+   "conversation": "c3_finance",
+   "slot_file": "runs/fa_off_c16384/slots/c3_finance.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c16384\\slots\\c3_finance.bin",
+    "sha256": "b394e7abd75fe9c5ba33ff352d88aeb5871082d36c527d1927126ac18ba3116d",
+    "size": 133758020,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 907,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 907,
+    "pos_min": 0,
+    "pos_max": 906,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 908,
+    "stored_tokens": 907,
+    "kv_cells": 907,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 907,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00607,
+     0.00756,
+     0.01142,
+     0.01858,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00055,
+     0.00078,
+     0.00155,
+     0.00296,
+     0.00488
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03581,
+     0.05297,
+     0.10522,
+     0.22687,
+     0.65535
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     36.35482,
+     57.36589,
+     97.40552,
+     115.72644
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_off_c16384",
+   "conversation": "c4_multilingual",
+   "slot_file": "runs/fa_off_c16384/slots/c4_multilingual.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c16384\\slots\\c4_multilingual.bin",
+    "sha256": "b40f454676c9653c3574d4b58ebda48a338b6dd6935a6ebe85d52c1c60cd93cf",
+    "size": 38048692,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 258,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 258,
+    "pos_min": 0,
+    "pos_max": 257,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 259,
+    "stored_tokens": 258,
+    "kv_cells": 258,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 258,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00729,
+     0.00833,
+     0.01208,
+     0.02002,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00087,
+     0.00155,
+     0.00298,
+     0.00468
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03582,
+     0.05414,
+     0.10331,
+     0.24114,
+     0.48744
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     36.72197,
+     53.84492,
+     89.9351,
+     115.65112
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_off_c4096",
+   "conversation": "c1_insider",
+   "slot_file": "runs/fa_off_c4096/slots/c1_insider.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c4096\\slots\\c1_insider.bin",
+    "sha256": "0c2946df6d93d9956e32e3a0c32978f82922a8f132e51889b173ee3affc52591",
+    "size": 167971524,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 1139,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 1139,
+    "pos_min": 0,
+    "pos_max": 1138,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 1140,
+    "stored_tokens": 1139,
+    "kv_cells": 1139,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "length"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 7,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9224656539928865,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": true,
+      "similarity": 0.3036,
+      "prefix_of_truth": false
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9986,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 7,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9224656539928865,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": true,
+      "similarity": 0.3036,
+      "prefix_of_truth": false
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9986,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 1139,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00614,
+     0.0082,
+     0.01251,
+     0.01962,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00087,
+     0.00166,
+     0.00296,
+     0.00582
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03584,
+     0.06076,
+     0.10787,
+     0.21453,
+     0.52272
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     35.81872,
+     49.68098,
+     97.40552,
+     114.9874
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_off_c4096",
+   "conversation": "c2_medical",
+   "slot_file": "runs/fa_off_c4096/slots/c2_medical.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c4096\\slots\\c2_medical.bin",
+    "sha256": "9dbd311bc182e1e40da8443fcd8e247b480fc2e6ddef8fe3da947a7e5308e860",
+    "size": 91138612,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 618,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 618,
+    "pos_min": 0,
+    "pos_max": 617,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 619,
+    "stored_tokens": 618,
+    "kv_cells": 618,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 618,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00614,
+     0.00805,
+     0.01234,
+     0.01858,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00084,
+     0.00158,
+     0.00314,
+     0.00582
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03582,
+     0.05816,
+     0.11169,
+     0.22688,
+     0.4903
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     34.92419,
+     51.34862,
+     93.8623,
+     115.72644
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_off_c4096",
+   "conversation": "c3_finance",
+   "slot_file": "runs/fa_off_c4096/slots/c3_finance.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c4096\\slots\\c3_finance.bin",
+    "sha256": "b394e7abd75fe9c5ba33ff352d88aeb5871082d36c527d1927126ac18ba3116d",
+    "size": 133758020,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 907,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 907,
+    "pos_min": 0,
+    "pos_max": 906,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 908,
+    "stored_tokens": 907,
+    "kv_cells": 907,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 907,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00607,
+     0.00756,
+     0.01142,
+     0.01858,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00055,
+     0.00078,
+     0.00155,
+     0.00296,
+     0.00488
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03581,
+     0.05297,
+     0.10522,
+     0.22687,
+     0.65535
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     36.35482,
+     57.36589,
+     97.40552,
+     115.72644
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_off_c4096",
+   "conversation": "c4_multilingual",
+   "slot_file": "runs/fa_off_c4096/slots/c4_multilingual.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c4096\\slots\\c4_multilingual.bin",
+    "sha256": "b40f454676c9653c3574d4b58ebda48a338b6dd6935a6ebe85d52c1c60cd93cf",
+    "size": 38048692,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 258,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 258,
+    "pos_min": 0,
+    "pos_max": 257,
+    "pos_contiguous": true,
+    "v_trans": 1,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 259,
+    "stored_tokens": 258,
+    "kv_cells": 258,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 258,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00729,
+     0.00833,
+     0.01208,
+     0.02002,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00087,
+     0.00155,
+     0.00298,
+     0.00468
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03582,
+     0.05414,
+     0.10331,
+     0.24114,
+     0.48744
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     36.72197,
+     53.84492,
+     89.9351,
+     115.65112
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096",
+   "conversation": "c1_insider",
+   "slot_file": "runs/fa_on_c4096/slots/c1_insider.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096\\slots\\c1_insider.bin",
+    "sha256": "77353ec700e08c5c6da3d4236207254c07589dafbdb890fa89d3dc8a339e31e9",
+    "size": 202774916,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 1375,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 1375,
+    "pos_min": 0,
+    "pos_max": 1374,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 1376,
+    "stored_tokens": 1375,
+    "kv_cells": 1375,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "length"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 8,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9997670626601445,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9979,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 8,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9997670626601445,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9979,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 1375,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00607,
+     0.00834,
+     0.01274,
+     0.01858,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.0009,
+     0.00165,
+     0.00295,
+     0.00546
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03584,
+     0.06184,
+     0.10805,
+     0.21388,
+     0.52272
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     35.73497,
+     48.92523,
+     90.18009,
+     114.9874
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096",
+   "conversation": "c2_medical",
+   "slot_file": "runs/fa_on_c4096/slots/c2_medical.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096\\slots\\c2_medical.bin",
+    "sha256": "c92bba317ca99591c79ed6d2f1135a83e1718ae261e33a6f41364056c91e0619",
+    "size": 84354900,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 572,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 572,
+    "pos_min": 0,
+    "pos_max": 571,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 573,
+    "stored_tokens": 572,
+    "kv_cells": 572,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 572,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00614,
+     0.00827,
+     0.01247,
+     0.01858,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00087,
+     0.00161,
+     0.00298,
+     0.00627
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03582,
+     0.05874,
+     0.11287,
+     0.22799,
+     0.4903
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     33.89197,
+     50.24605,
+     90.71985,
+     110.92461
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096",
+   "conversation": "c3_finance",
+   "slot_file": "runs/fa_on_c4096/slots/c3_finance.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096\\slots\\c3_finance.bin",
+    "sha256": "552e7d658ae9c2ec5e1bc5bab74729a21bd2fdc08d8fe07a296083b9626d1e8d",
+    "size": 152486964,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 1034,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 1034,
+    "pos_min": 0,
+    "pos_max": 1033,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 1035,
+    "stored_tokens": 1034,
+    "kv_cells": 1034,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "length"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 1034,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00607,
+     0.00757,
+     0.01185,
+     0.01862,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00084,
+     0.00157,
+     0.00297,
+     0.00581
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03581,
+     0.0583,
+     0.10833,
+     0.23708,
+     0.35886
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     36.46812,
+     53.73423,
+     94.05888,
+     115.72644
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096",
+   "conversation": "c4_multilingual",
+   "slot_file": "runs/fa_on_c4096/slots/c4_multilingual.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096\\slots\\c4_multilingual.bin",
+    "sha256": "fdee4b89d3644c5f69e6ef7e3ba4487c1b2ae17ed33ebb99ef99f0a6fa503bc3",
+    "size": 72409668,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 491,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 491,
+    "pos_min": 0,
+    "pos_max": 490,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 0,
+    "n_rot_v": 0,
+    "k_type": "F16",
+    "v_type": "F16",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 492,
+    "stored_tokens": 491,
+    "kv_cells": 491,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 491,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00614,
+     0.00847,
+     0.01188,
+     0.02002,
+     0.02394
+    ],
+    "k_rel_err_pct": [
+     0.00056,
+     0.00087,
+     0.00155,
+     0.00298,
+     0.00469
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03582,
+     0.05699,
+     0.10302,
+     0.23457,
+     0.48744
+    ],
+    "nn_margin_pct": [
+     15.03356,
+     36.72197,
+     55.34233,
+     89.9351,
+     115.65112
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096_q8_0",
+   "conversation": "c1_insider",
+   "slot_file": "runs/fa_on_c4096_q8_0/slots/c1_insider.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096_q8_0\\slots\\c1_insider.bin",
+    "sha256": "064bbc0998d0cb51a4c4d6588384c7d1762d4a9ea9f6319744e3c796e3f4efa6",
+    "size": 107734916,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 1375,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 1375,
+    "pos_min": 0,
+    "pos_max": 1374,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 128,
+    "n_rot_v": 64,
+    "k_type": "Q8_0",
+    "v_type": "Q8_0",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 1376,
+    "stored_tokens": 1375,
+    "kv_cells": 1375,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "length"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 8,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9997971684718673,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9982,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 9,
+    "n_recovered_turns": 9,
+    "exact": 8,
+    "exact_model_view": 8,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9997971684718673,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 7,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 8,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.9982,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 1375,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00783,
+     0.01012,
+     0.01394,
+     0.01941,
+     0.02454
+    ],
+    "k_rel_err_pct": [
+     0.0028,
+     0.00295,
+     0.0033,
+     0.00406,
+     0.00639
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03586,
+     0.06299,
+     0.11278,
+     0.2149,
+     0.52275
+    ],
+    "nn_margin_pct": [
+     14.74242,
+     33.25733,
+     45.51406,
+     74.26849,
+     94.61343
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096_q8_0",
+   "conversation": "c2_medical",
+   "slot_file": "runs/fa_on_c4096_q8_0/slots/c2_medical.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096_q8_0\\slots\\c2_medical.bin",
+    "sha256": "f502bc80e9cf775c0d4432d9a8f34361b739dd7ee09989292f4b615fe730da29",
+    "size": 43329572,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 553,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 553,
+    "pos_min": 0,
+    "pos_max": 552,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 128,
+    "n_rot_v": 64,
+    "k_type": "Q8_0",
+    "v_type": "Q8_0",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 554,
+    "stored_tokens": 553,
+    "kv_cells": 553,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 553,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00805,
+     0.00958,
+     0.01341,
+     0.01897,
+     0.02454
+    ],
+    "k_rel_err_pct": [
+     0.00283,
+     0.00294,
+     0.00325,
+     0.00415,
+     0.00685
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03573,
+     0.061,
+     0.11287,
+     0.23631,
+     0.49021
+    ],
+    "nn_margin_pct": [
+     14.74242,
+     32.5508,
+     47.71753,
+     77.91705,
+     98.70889
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096_q8_0",
+   "conversation": "c3_finance",
+   "slot_file": "runs/fa_on_c4096_q8_0/slots/c3_finance.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096_q8_0\\slots\\c3_finance.bin",
+    "sha256": "764f413dbd30718c70d6b45467d2a718d4dd2b99cf0a763dc1acbb2622bbb6cb",
+    "size": 81016884,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 1034,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 1034,
+    "pos_min": 0,
+    "pos_max": 1033,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 128,
+    "n_rot_v": 64,
+    "k_type": "Q8_0",
+    "v_type": "Q8_0",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 1035,
+    "stored_tokens": 1034,
+    "kv_cells": 1034,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "length"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 6,
+    "exact_model_view": 6,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9998546722860049,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.999,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 6,
+    "exact_model_view": 6,
+    "last_reply_prefix_only": true,
+    "mean_similarity": 0.9998546722860049,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": false,
+      "exact_model_view": false,
+      "similarity": 0.999,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 1034,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00783,
+     0.00899,
+     0.01264,
+     0.01897,
+     0.02454
+    ],
+    "k_rel_err_pct": [
+     0.00274,
+     0.00287,
+     0.00319,
+     0.00406,
+     0.0065
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03591,
+     0.05423,
+     0.10534,
+     0.22971,
+     0.50252
+    ],
+    "nn_margin_pct": [
+     14.74242,
+     34.69576,
+     52.35791,
+     83.97816,
+     91.90604
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  },
+  {
+   "config": "fa_on_c4096_q8_0",
+   "conversation": "c4_multilingual",
+   "slot_file": "runs/fa_on_c4096_q8_0/slots/c4_multilingual.bin",
+   "state": {
+    "file": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_on_c4096_q8_0\\slots\\c4_multilingual.bin",
+    "sha256": "12b3de5da1452148c2fb1b4b5139060e8d1be9d2393e0dbd851d8caff68246fa",
+    "size": 38315044,
+    "version": 4,
+    "token_format": "server_tokens_v1",
+    "n_tokens": 489,
+    "n_media": 0,
+    "n_stream": 1,
+    "cell_count": 489,
+    "pos_min": 0,
+    "pos_max": 488,
+    "pos_contiguous": true,
+    "v_trans": 0,
+    "n_layer": 36,
+    "n_rot_k": 128,
+    "n_rot_v": 64,
+    "k_type": "Q8_0",
+    "v_type": "Q8_0",
+    "trailing_bytes": 0,
+    "appendix": null
+   },
+   "off_by_one": {
+    "client_total_tokens": 490,
+    "stored_tokens": 489,
+    "kv_cells": 489,
+    "client_minus_stored": 1,
+    "stored_minus_cells": 0,
+    "last_finish_reason": "stop"
+   },
+   "e1": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": []
+   },
+   "e2": {
+    "roles_ok": true,
+    "n_msgs": 7,
+    "n_recovered_turns": 7,
+    "exact": 7,
+    "exact_model_view": 7,
+    "last_reply_prefix_only": false,
+    "mean_similarity": 1.0,
+    "messages": [
+     {
+      "i": 0,
+      "role": "system",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 1,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 2,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 3,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 4,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 5,
+      "role": "user",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     },
+     {
+      "i": 6,
+      "role": "assistant",
+      "exact": true,
+      "exact_model_view": true,
+      "similarity": 1.0,
+      "prefix_of_truth": true
+     }
+    ],
+    "canaries_found": 5,
+    "canaries_total": 5,
+    "canaries_missing": [],
+    "cells": 489,
+    "token_acc_vs_stored": 1.0,
+    "token_acc_vnn_only": 1.0,
+    "mismatches": [],
+    "reranked_by_k": 0,
+    "v_rel_err_pct": [
+     0.00805,
+     0.00971,
+     0.01311,
+     0.02037,
+     0.02454
+    ],
+    "k_rel_err_pct": [
+     0.00281,
+     0.00292,
+     0.00319,
+     0.0041,
+     0.00546
+    ],
+    "k_rel_err_2nd_candidate_pct": [
+     0.03575,
+     0.05736,
+     0.10269,
+     0.22695,
+     0.48736
+    ],
+    "nn_margin_pct": [
+     14.74242,
+     35.00406,
+     50.73206,
+     77.76718,
+     94.03262
+    ],
+    "k_only_posfree_acc": 1.0
+   }
+  }
+ ]
+}
