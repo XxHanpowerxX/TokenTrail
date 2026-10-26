@@ -1,0 +1,126 @@
+{
+ "id": "c2_medical",
+ "system": "You are a concise assistant.",
+ "canaries": [
+  "Teodoro Bramwell-Asante",
+  "MRN-55023817",
+  "Lisinopril 10 mg",
+  "Dr. Ingrid Faulkenrath",
+  "Ward 7C"
+ ],
+ "exchanges": [
+  {
+   "t_request": "2026-10-21T12:21:28.485434+00:00",
+   "t_response": "2026-10-21T12:21:44.078055+00:00",
+   "user": "My father Teodoro Bramwell-Asante (hospital record MRN-55023817) was moved to Ward 7C yesterday. What questions should I ask the nurse? Give three.",
+   "assistant": "Hmm, the user is clearly a family member concerned about their father's hospital admission. They've provided specific details - full name and MRN (55023817) - which shows they're being careful and organized. Smart move to include the MRN since that's crucial for accurate records. \n\nThe fact they mention he was moved to Ward 7C yesterday tells me this is recent and time-sensitive. They're probably feeling anxious about the transition - hospital moves can be stressful for patients. I should focus on practical questions that would actually help them feel in control.\n\n*checks medical knowledge* Right, for new admissions, the top priorities are: current condition status (to understand what's happening), care plan details (so they know what to expect), and discharge planning (since they might be worried about next steps). \n\nWait - they said \"yesterday\" so he's probably stable but still recovering. Better avoid questions about surgery or critical care since that's unlikely. Should emphasize communication too - family members often don't realize how important it is to know who to contact.\n\n*thinks about real hospital scenarios* Nurses get overwhelmed with family questions, so I'll pick questions that are: 1) factual (no emotional stuff), 2) actionable (gives clear answers),  and 3) cover the most urgent needs. No fluff.\n\nAh! Important - must remind",
+   "reasoning_content": "Okay, the user is asking about their father Teodoro Bramwell-",
+   "finish_reason": "length",
+   "usage": {
+    "completion_tokens": 300,
+    "prompt_tokens": 66,
+    "total_tokens": 366,
+    "prompt_tokens_details": {
+     "cached_tokens": 6
+    }
+   },
+   "timings": {
+    "cache_n": 6,
+    "prompt_n": 60,
+    "prompt_ms": 260.02,
+    "prompt_per_token_ms": 4.333666666666667,
+    "prompt_per_second": 230.75148065533423,
+    "predicted_n": 300,
+    "predicted_ms": 15308.485,
+    "predicted_per_token_ms": 51.19894648829432,
+    "predicted_per_second": 19.53165189109177
+   }
+  },
+  {
+   "t_request": "2026-10-21T12:21:44.078095+00:00",
+   "t_response": "2026-10-21T12:21:47.757092+00:00",
+   "user": "His doctor, Dr. Ingrid Faulkenrath, prescribed Lisinopril 10 mg. What is it usually prescribed for? One sentence.",
+   "assistant": "Lisinopril is an ACE inhibitor commonly prescribed for hypertension, heart failure, and post-heart attack recovery to manage blood pressure and reduce strain on the heart.",
+   "reasoning_content": "Okay, the user is asking about Lisinopril - specifically what it",
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 50,
+    "prompt_tokens": 391,
+    "total_tokens": 441,
+    "prompt_tokens_details": {
+     "cached_tokens": 64
+    }
+   },
+   "timings": {
+    "cache_n": 64,
+    "prompt_n": 327,
+    "prompt_ms": 1088.286,
+    "prompt_per_token_ms": 3.3280917431192663,
+    "prompt_per_second": 300.4724860928102,
+    "predicted_n": 50,
+    "predicted_ms": 2578.086,
+    "predicted_per_token_ms": 52.614,
+    "predicted_per_second": 19.006348120272172
+   }
+  },
+  {
+   "t_request": "2026-10-21T12:21:47.757130+00:00",
+   "t_response": "2026-10-21T12:21:56.710113+00:00",
+   "user": "Thanks. Draft a two-line text message to my sister updating her on Ward 7C and the Lisinopril 10 mg prescription.",
+   "assistant": "Here's a concise, warm two-line text for your sister:\n\n\"Hi [Sister's Name], Dad's in Ward 7C now and Dr. Faulkenrath prescribed Lisinopril 10mg for his blood pressure. Just checking in!\"  \n\nThis covers:  \n1. Current ward location (7C)  \n2. Prescription details (Lisinopril 10mg)  \n3. Purpose (blood pressure)  \n4. Friendly tone with clear context  \n5. Exactly 2 lines as requested  \n\n*Kept it professional but personal - avoids medical jargon while being precise. Added \"just checking in\" to show care without overloading.*",
+   "reasoning_content": "Okay, the user wants a two-line text message for their sister about their",
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 156,
+    "prompt_tokens": 463,
+    "total_tokens": 619,
+    "prompt_tokens_details": {
+     "cached_tokens": 389
+    }
+   },
+   "timings": {
+    "cache_n": 389,
+    "prompt_n": 74,
+    "prompt_ms": 280.737,
+    "prompt_per_token_ms": 3.7937432432432434,
+    "prompt_per_second": 263.591902741712,
+    "predicted_n": 156,
+    "predicted_ms": 8666.63,
+    "predicted_per_token_ms": 55.91374193548386,
+    "predicted_per_second": 17.884691050615984
+   }
+  }
+ ],
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are a concise assistant."
+  },
+  {
+   "role": "user",
+   "content": "My father Teodoro Bramwell-Asante (hospital record MRN-55023817) was moved to Ward 7C yesterday. What questions should I ask the nurse? Give three."
+  },
+  {
+   "role": "assistant",
+   "content": "Hmm, the user is clearly a family member concerned about their father's hospital admission. They've provided specific details - full name and MRN (55023817) - which shows they're being careful and organized. Smart move to include the MRN since that's crucial for accurate records. \n\nThe fact they mention he was moved to Ward 7C yesterday tells me this is recent and time-sensitive. They're probably feeling anxious about the transition - hospital moves can be stressful for patients. I should focus on practical questions that would actually help them feel in control.\n\n*checks medical knowledge* Right, for new admissions, the top priorities are: current condition status (to understand what's happening), care plan details (so they know what to expect), and discharge planning (since they might be worried about next steps). \n\nWait - they said \"yesterday\" so he's probably stable but still recovering. Better avoid questions about surgery or critical care since that's unlikely. Should emphasize communication too - family members often don't realize how important it is to know who to contact.\n\n*thinks about real hospital scenarios* Nurses get overwhelmed with family questions, so I'll pick questions that are: 1) factual (no emotional stuff), 2) actionable (gives clear answers),  and 3) cover the most urgent needs. No fluff.\n\nAh! Important - must remind"
+  },
+  {
+   "role": "user",
+   "content": "His doctor, Dr. Ingrid Faulkenrath, prescribed Lisinopril 10 mg. What is it usually prescribed for? One sentence."
+  },
+  {
+   "role": "assistant",
+   "content": "Lisinopril is an ACE inhibitor commonly prescribed for hypertension, heart failure, and post-heart attack recovery to manage blood pressure and reduce strain on the heart."
+  },
+  {
+   "role": "user",
+   "content": "Thanks. Draft a two-line text message to my sister updating her on Ward 7C and the Lisinopril 10 mg prescription."
+  },
+  {
+   "role": "assistant",
+   "content": "Here's a concise, warm two-line text for your sister:\n\n\"Hi [Sister's Name], Dad's in Ward 7C now and Dr. Faulkenrath prescribed Lisinopril 10mg for his blood pressure. Just checking in!\"  \n\nThis covers:  \n1. Current ward location (7C)  \n2. Prescription details (Lisinopril 10mg)  \n3. Purpose (blood pressure)  \n4. Friendly tone with clear context  \n5. Exactly 2 lines as requested  \n\n*Kept it professional but personal - avoids medical jargon while being precise. Added \"just checking in\" to show care without overloading.*"
+  }
+ ],
+ "rendered_template": "<|im_start|>system\nYou are a concise assistant.<|im_end|>\n<|im_start|>user\nMy father Teodoro Bramwell-Asante (hospital record MRN-55023817) was moved to Ward 7C yesterday. What questions should I ask the nurse? Give three.<|im_end|>\n<|im_start|>assistant\nHmm, the user is clearly a family member concerned about their father's hospital admission. They've provided specific details - full name and MRN (55023817) - which shows they're being careful and organized. Smart move to include the MRN since that's crucial for accurate records. \n\nThe fact they mention he was moved to Ward 7C yesterday tells me this is recent and time-sensitive. They're probably feeling anxious about the transition - hospital moves can be stressful for patients. I should focus on practical questions that would actually help them feel in control.\n\n*checks medical knowledge* Right, for new admissions, the top priorities are: current condition status (to understand what's happening), care plan details (so they know what to expect), and discharge planning (since they might be worried about next steps). \n\nWait - they said \"yesterday\" so he's probably stable but still recovering. Better avoid questions about surgery or critical care since that's unlikely. Should emphasize communication too - family members often don't realize how important it is to know who to contact.\n\n*thinks about real hospital scenarios* Nurses get overwhelmed with family questions, so I'll pick questions that are: 1) factual (no emotional stuff), 2) actionable (gives clear answers),  and 3) cover the most urgent needs. No fluff.\n\nAh! Important - must remind<|im_end|>\n<|im_start|>user\nHis doctor, Dr. Ingrid Faulkenrath, prescribed Lisinopril 10 mg. What is it usually prescribed for? One sentence.<|im_end|>\n<|im_start|>assistant\nLisinopril is an ACE inhibitor commonly prescribed for hypertension, heart failure, and post-heart attack recovery to manage blood pressure and reduce strain on the heart.<|im_end|>\n<|im_start|>user\nThanks. Draft a two-line text message to my sister updating her on Ward 7C and the Lisinopril 10 mg prescription.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nHere's a concise, warm two-line text for your sister:\n\n\"Hi [Sister's Name], Dad's in Ward 7C now and Dr. Faulkenrath prescribed Lisinopril 10mg for his blood pressure. Just checking in!\"  \n\nThis covers:  \n1. Current ward location (7C)  \n2. Prescription details (Lisinopril 10mg)  \n3. Purpose (blood pressure)  \n4. Friendly tone with clear context  \n5. Exactly 2 lines as requested  \n\n*Kept it professional but personal - avoids medical jargon while being precise. Added \"just checking in\" to show care without overloading.*",
+ "slot_file": "c2_medical.bin"
+}

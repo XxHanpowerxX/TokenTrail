@@ -1,0 +1,44 @@
+--- ? [unterminated]  (tokens 0..6)
+
+
+
+
+
+
+
+--- SYSTEM  (tokens 0..10)
+You are a concise assistant.
+--- USER  (tokens 11..60)
+My father Teodoro Bramwell-Asante (hospital record MRN-55023817) was moved to Ward 7C yesterday. What questions should I ask the nurse? Give three.
+--- ASSISTANT  (tokens 61..348)
+Hmm, the user is clearly a family member concerned about their father's hospital admission. They've provided specific details - full name and MRN (55023817) - which shows they're being careful and organized. Smart move to include the MRN since that's crucial for accurate records. 
+
+The fact they mention he was moved to Ward 7C yesterday tells me this is recent and time-sensitive. They're probably feeling anxious about the transition - hospital moves can be stressful for patients. I should focus on practical questions that would actually help them feel in control.
+
+*checks medical knowledge* Right, for new admissions, the top priorities are: current condition status (to understand what's happening), care plan details (so they know what to expect), and discharge planning (since they might be worried about next steps). 
+
+Wait - they said "yesterday" so he's probably stable but still recovering. Better avoid questions about surgery or critical care since that's unlikely. Should emphasize communication too - family members often don't realize how important it is to know who to contact.
+
+*thinks about real hospital scenarios* Nurses get overwhelmed with family questions, so I'll pick questions that are: 1) factual (no emotional stuff), 2) actionable (gives clear answers),  and 3) cover the most urgent needs. No fluff.
+
+Ah! Important - must remind
+--- USER  (tokens 349..385)
+His doctor, Dr. Ingrid Faulkenrath, prescribed Lisinopril 10 mg. What is it usually prescribed for? One sentence.
+--- ASSISTANT  (tokens 386..422)
+Lisinopril is an ACE inhibitor commonly prescribed for hypertension, heart failure, and post-heart attack recovery to manage blood pressure and reduce strain on the heart.
+--- USER  (tokens 423..457)
+Thanks. Draft a two-line text message to my sister updating her on Ward 7C and the Lisinopril 10 mg prescription.
+--- ASSISTANT [unterminated]  (tokens 458..618)
+[reasoning] Okay, the user wants a two-line text message for their sister about their
+Here's a concise, warm two-line text for your sister:
+
+"Hi [Sister's Name], Dad's in Ward 7C now and Dr. Faulkenrath prescribed Lisinopril 10mg for his blood pressure. Just checking in!"  
+
+This covers:  
+1. Current ward location (7C)  
+2. Prescription details (Lisinopril 10mg)  
+3. Purpose (blood pressure)  
+4. Friendly tone with clear context  
+5. Exactly 2 lines as requested  
+
+*Kept it professional but personal - avoids medical jargon while being precise. Added "just checking in" to show care without overloading.*

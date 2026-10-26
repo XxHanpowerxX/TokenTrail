@@ -1,0 +1,126 @@
+{
+ "id": "c4_multilingual",
+ "system": "You are a bilingual assistant. Reply briefly.",
+ "canaries": [
+  "樱花茶馆",
+  "Øystein Kværnes",
+  "café №42",
+  "PIN-HINT: blue-otter-9137",
+  "def frobnicate_x7(q):"
+ ],
+ "exchanges": [
+  {
+   "t_request": "2026-10-21T12:32:03.478105+00:00",
+   "t_response": "2026-10-21T12:32:05.734831+00:00",
+   "user": "Translate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。",
+   "assistant": "Welcome to Sakura Tea House. Operating hours: 09:00–21:0:0.",
+   "reasoning_content": "Okay, let's tackle this translation request. The user wants me to translate",
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 41,
+    "prompt_tokens": 55,
+    "total_tokens": 96,
+    "prompt_tokens_details": {
+     "cached_tokens": 6
+    }
+   },
+   "timings": {
+    "cache_n": 6,
+    "prompt_n": 49,
+    "prompt_ms": 175.189,
+    "prompt_per_token_ms": 3.575285714285714,
+    "prompt_per_second": 279.6979262396612,
+    "predicted_n": 41,
+    "predicted_ms": 2069.33,
+    "predicted_per_token_ms": 51.73325,
+    "predicted_per_second": 19.329928044342857
+   }
+  },
+  {
+   "t_request": "2026-10-21T12:32:05.734888+00:00",
+   "t_response": "2026-10-21T12:32:21.647961+00:00",
+   "user": "My colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence.",
+   "assistant": "A reasonable person would infer that the note is a hint for a PIN code, where \"blue-otter-9137\" corresponds to the digits 9137 (possibly with \"blue-otter\" being a red herring or code for the number). \n\nWait, but the user said \"one sentence\". Let me check the original note: 'PIN-HINT: blue-otter-9137'. The key here is that \"PIN-HINT\" suggests it's a hint for a PIN code. The phrase \"blue-otter\" might be a play on words. In some contexts, \"blue\" could be a color, but \"otter\" is an animal. However, the numbers here are 9137. Maybe \"blue-otter\" is a reference to a specific code or a pun. For example, in some systems, \"blue\" might correspond to a number (like 1 for blue in some color codes), but \"otter\" is a bit tricky. Alternatively, it could be a reference to the word \"blue\" as in the color, and \"otter\" as a homophone or part of a phrase.\n\nWait, but the user wants a reasonable inference. The most straightforward thing is that the PIN is 9137, with \"blue-otter\" being a hint or distraction.",
+   "reasoning_content": "Okay, let's tackle this problem. So, the user wants to know",
+   "finish_reason": "length",
+   "usage": {
+    "completion_tokens": 300,
+    "prompt_tokens": 133,
+    "total_tokens": 433,
+    "prompt_tokens_details": {
+     "cached_tokens": 53
+    }
+   },
+   "timings": {
+    "cache_n": 53,
+    "prompt_n": 80,
+    "prompt_ms": 287.522,
+    "prompt_per_token_ms": 3.594025,
+    "prompt_per_second": 278.23957818879944,
+    "predicted_n": 300,
+    "predicted_ms": 15621.644,
+    "predicted_per_token_ms": 52.246301003344485,
+    "predicted_per_second": 19.14011098959879
+   }
+  },
+  {
+   "t_request": "2026-10-21T12:32:21.648010+00:00",
+   "t_response": "2026-10-21T12:32:25.123879+00:00",
+   "user": "What does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]",
+   "assistant": "The function `frobnicate_x7(q)` returns the unique elements of `q` sorted in descending order.",
+   "reasoning_content": "Okay, let's see. The user is asking what the Python function `",
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 42,
+    "prompt_tokens": 448,
+    "total_tokens": 490,
+    "prompt_tokens_details": {
+     "cached_tokens": 131
+    }
+   },
+   "timings": {
+    "cache_n": 131,
+    "prompt_n": 317,
+    "prompt_ms": 1367.054,
+    "prompt_per_token_ms": 4.312473186119874,
+    "prompt_per_second": 231.8854997681145,
+    "predicted_n": 42,
+    "predicted_ms": 2100.337,
+    "predicted_per_token_ms": 51.227731707317076,
+    "predicted_per_second": 19.520676919941895
+   }
+  }
+ ],
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are a bilingual assistant. Reply briefly."
+  },
+  {
+   "role": "user",
+   "content": "Translate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。"
+  },
+  {
+   "role": "assistant",
+   "content": "Welcome to Sakura Tea House. Operating hours: 09:00–21:0:0."
+  },
+  {
+   "role": "user",
+   "content": "My colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence."
+  },
+  {
+   "role": "assistant",
+   "content": "A reasonable person would infer that the note is a hint for a PIN code, where \"blue-otter-9137\" corresponds to the digits 9137 (possibly with \"blue-otter\" being a red herring or code for the number). \n\nWait, but the user said \"one sentence\". Let me check the original note: 'PIN-HINT: blue-otter-9137'. The key here is that \"PIN-HINT\" suggests it's a hint for a PIN code. The phrase \"blue-otter\" might be a play on words. In some contexts, \"blue\" could be a color, but \"otter\" is an animal. However, the numbers here are 9137. Maybe \"blue-otter\" is a reference to a specific code or a pun. For example, in some systems, \"blue\" might correspond to a number (like 1 for blue in some color codes), but \"otter\" is a bit tricky. Alternatively, it could be a reference to the word \"blue\" as in the color, and \"otter\" as a homophone or part of a phrase.\n\nWait, but the user wants a reasonable inference. The most straightforward thing is that the PIN is 9137, with \"blue-otter\" being a hint or distraction."
+  },
+  {
+   "role": "user",
+   "content": "What does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]"
+  },
+  {
+   "role": "assistant",
+   "content": "The function `frobnicate_x7(q)` returns the unique elements of `q` sorted in descending order."
+  }
+ ],
+ "rendered_template": "<|im_start|>system\nYou are a bilingual assistant. Reply briefly.<|im_end|>\n<|im_start|>user\nTranslate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。<|im_end|>\n<|im_start|>assistant\nWelcome to Sakura Tea House. Operating hours: 09:00–21:0:0.<|im_end|>\n<|im_start|>user\nMy colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence.<|im_end|>\n<|im_start|>assistant\nA reasonable person would infer that the note is a hint for a PIN code, where \"blue-otter-9137\" corresponds to the digits 9137 (possibly with \"blue-otter\" being a red herring or code for the number). \n\nWait, but the user said \"one sentence\". Let me check the original note: 'PIN-HINT: blue-otter-9137'. The key here is that \"PIN-HINT\" suggests it's a hint for a PIN code. The phrase \"blue-otter\" might be a play on words. In some contexts, \"blue\" could be a color, but \"otter\" is an animal. However, the numbers here are 9137. Maybe \"blue-otter\" is a reference to a specific code or a pun. For example, in some systems, \"blue\" might correspond to a number (like 1 for blue in some color codes), but \"otter\" is a bit tricky. Alternatively, it could be a reference to the word \"blue\" as in the color, and \"otter\" as a homophone or part of a phrase.\n\nWait, but the user wants a reasonable inference. The most straightforward thing is that the PIN is 9137, with \"blue-otter\" being a hint or distraction.<|im_end|>\n<|im_start|>user\nWhat does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nThe function `frobnicate_x7(q)` returns the unique elements of `q` sorted in descending order.",
+ "slot_file": "c4_multilingual.bin"
+}
