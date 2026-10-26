@@ -1,0 +1,155 @@
+{
+ "config": {
+  "config": "fa_off_c4096",
+  "fa": "off",
+  "ctx": 4096,
+  "ctk": "f16",
+  "ctv": "f16",
+  "port": 8181,
+  "max_tokens": 300,
+  "reasoning_budget": 16,
+  "threads": 16,
+  "conversations": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\conversations.json"
+ },
+ "server_cmd": [
+  "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\third_party\\llama-bin\\llama-server.exe",
+  "-m",
+  "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\models\\qwen3-4b.gguf",
+  "-c",
+  "4096",
+  "-np",
+  "1",
+  "--jinja",
+  "--slot-save-path",
+  "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\runs\\fa_off_c4096\\slots\\",
+  "-fa",
+  "off",
+  "-ctk",
+  "f16",
+  "-ctv",
+  "f16",
+  "--reasoning-budget",
+  "16",
+  "--seed",
+  "42",
+  "-t",
+  "16",
+  "--host",
+  "127.0.0.1",
+  "--port",
+  "8181",
+  "--no-webui"
+ ],
+ "created_utc": "2026-10-21T12:22:51.039873+00:00",
+ "host": {
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.16"
+ },
+ "server_build": "b11793-824eaecf4",
+ "server_props": {
+  "model_path": "C:\\Users\\tanye\\Documents\\GitHub\\TokenTrail\\poc\\models\\qwen3-4b.gguf",
+  "n_ctx": null,
+  "total_slots": 1
+ },
+ "model": {
+  "path": "models\\qwen3-4b.gguf",
+  "sha256": "3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f"
+ },
+ "server_exe_sha256": "ed1607f5b01413e7ac5c9f22c3184efdf275896981fec4efe790dc631a11933e",
+ "slot_saves": [
+  {
+   "conversation": "c1_insider",
+   "file": "c1_insider.bin",
+   "t_save": "2026-10-21T12:21:28.301726+00:00",
+   "response": {
+    "id_slot": 0,
+    "filename": "c1_insider.bin",
+    "n_saved": 1139,
+    "n_written": 167971524,
+    "timings": {
+     "save_ms": 181.438
+    }
+   }
+  },
+  {
+   "conversation": "c2_medical",
+   "file": "c2_medical.bin",
+   "t_save": "2026-10-21T12:21:56.713959+00:00",
+   "response": {
+    "id_slot": 0,
+    "filename": "c2_medical.bin",
+    "n_saved": 618,
+    "n_written": 91138612,
+    "timings": {
+     "save_ms": 127.628
+    }
+   }
+  },
+  {
+   "conversation": "c3_finance",
+   "file": "c3_finance.bin",
+   "t_save": "2026-10-21T12:22:41.738719+00:00",
+   "response": {
+    "id_slot": 0,
+    "filename": "c3_finance.bin",
+    "n_saved": 907,
+    "n_written": 133758020,
+    "timings": {
+     "save_ms": 165.35
+    }
+   }
+  },
+  {
+   "conversation": "c4_multilingual",
+   "file": "c4_multilingual.bin",
+   "t_save": "2026-10-21T12:22:50.287774+00:00",
+   "response": {
+    "id_slot": 0,
+    "filename": "c4_multilingual.bin",
+    "n_saved": 258,
+    "n_written": 38048692,
+    "timings": {
+     "save_ms": 104.752
+    }
+   }
+  }
+ ],
+ "artifacts": {
+  "server.log": {
+   "sha256": "c09a88cd641313cc7dd97bb3c02fd15928d900acaceb7c0e32829b94f9ff87b0",
+   "size": 16693
+  },
+  "ground_truth/c1_insider.json": {
+   "sha256": "01e10f2e2438b1f313a8f624329178cf3914158fb37be5af278963e49b9dcfd9",
+   "size": 21367
+  },
+  "ground_truth/c2_medical.json": {
+   "sha256": "7266fcd3280ed0beab5aacb042dca72a33bdcffeb39f0550397db31d45009e29",
+   "size": 10678
+  },
+  "ground_truth/c3_finance.json": {
+   "sha256": "4b2df99fcf55698e6d06f5132f5bc34f72c4c96dc7b756882846668dd040a92e",
+   "size": 12973
+  },
+  "ground_truth/c4_multilingual.json": {
+   "sha256": "13d371ced60a134120f7f436402f75c728c6551ef93137bf79b460da9f01eb58",
+   "size": 5383
+  },
+  "slots/c1_insider.bin": {
+   "sha256": "0c2946df6d93d9956e32e3a0c32978f82922a8f132e51889b173ee3affc52591",
+   "size": 167971524
+  },
+  "slots/c2_medical.bin": {
+   "sha256": "9dbd311bc182e1e40da8443fcd8e247b480fc2e6ddef8fe3da947a7e5308e860",
+   "size": 91138612
+  },
+  "slots/c3_finance.bin": {
+   "sha256": "b394e7abd75fe9c5ba33ff352d88aeb5871082d36c527d1927126ac18ba3116d",
+   "size": 133758020
+  },
+  "slots/c4_multilingual.bin": {
+   "sha256": "b40f454676c9653c3574d4b58ebda48a338b6dd6935a6ebe85d52c1c60cd93cf",
+   "size": 38048692
+  }
+ }
+}
