@@ -97,6 +97,20 @@ Single file, by hand:
 .\.venv\Scripts\python src\e2_invert.py models\qwen3-4b.gguf work\qwen3-4b_l0_tables.npz runs\fa_off_c4096\slots\c1_insider.bin
 ```
 
+Another model / thinking mode (one command per configuration; the model path and SHA-256 and the
+thinking mode go into each manifest, tables are built on first use as `work/<model stem>_l0_tables.npz`,
+results land in `results/<model stem>/`):
+
+```powershell
+.\.venv\Scripts\python src\run_conversations.py --model models\qwen3-8b.gguf --thinking off --config q8b_nothink_fa_off_c4096 --fa off --ctx 4096
+.\.venv\Scripts\python src\run_conversations.py --model models\qwen3-8b.gguf --thinking on  --config q8b_think_fa_off_c8192  --fa off --ctx 8192
+.\.venv\Scripts\python src\evaluate.py --model models\qwen3-8b.gguf
+```
+
+`--thinking on|off` sets `enable_thinking` and appends ` /think` / ` /no_think` to the system prompt;
+`--max-tokens` defaults to 300 (off) or 2048 (on). The old `--reasoning-budget 16` workaround for the
+4B Thinking-2507 model is gone.
+
 ## Slot-save file format (llama.cpp b11793), as verified
 
 ```

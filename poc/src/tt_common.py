@@ -152,17 +152,28 @@ def detok(model: Model, ids, show_special=True) -> str:
 def split_chatml(model: Model, ids) -> list[dict]:
     """Split a token stream into role-attributed turns using Qwen ChatML control tokens
     <|im_start|>ROLE\\n ... <|im_end|>. Returns [{role, text, start, end, closed}] where
-    start/end index into ids. Text before the first <|im_start|> is returned with role None."""
+    start/end index into ids. Tokens outside any turn (before the first <|im_start|>, or between
+    <|im_end|> and the next <|im_start|>) become a role-None entry at their real position, unless
+    they are only whitespace - the template's "\\n" separator between turns is not a turn."""
     im_start, im_end = model.tok_id["<|im_start|>"], model.tok_id["<|im_end|>"]
     turns, cur, i = [], None, 0
     ids = [int(x) for x in ids]
-    pre = []
+    gap, gap_start = [], 0
+
+    def flush_gap():
+        text = detok(model, gap)
+        if text.strip():
+            turns.append({"role": None, "body": gap[:], "lead": "", "start": gap_start,
+                          "end": gap_start + len(gap), "closed": False})
+        gap.clear()
+
     while i < len(ids):
         t = ids[i]
         if t == im_start:
             if cur is not None:  # unterminated turn
                 cur["end"], cur["closed"] = i, False
                 turns.append(cur)
+            flush_gap()
             # role header runs up to the first newline
             j = i + 1
             hdr = bytearray()
@@ -177,21 +188,18 @@ def split_chatml(model: Model, ids) -> list[dict]:
             cur["end"], cur["closed"] = i + 1, True
             turns.append(cur)
             cur = None
+            gap_start = i + 1
         elif cur is not None:
             cur["body"].append(t)
         else:
-            pre.append(t)
+            gap.append(t)
         i += 1
     if cur is not None:
         cur["end"], cur["closed"] = len(ids), False
         turns.append(cur)
-    out = []
-    if pre:
-        out.append({"role": None, "text": detok(model, pre), "start": 0, "end": len(pre), "closed": False})
-    for c in turns:
-        out.append({"role": c["role"], "text": c["lead"] + detok(model, c["body"]),
-                    "start": c["start"], "end": c["end"], "closed": c["closed"]})
-    return out
+    flush_gap()
+    return [{"role": c["role"], "text": c["lead"] + detok(model, c["body"]),
+             "start": c["start"], "end": c["end"], "closed": c["closed"]} for c in turns]
 
 
 def strip_think(text: str) -> tuple[str, str | None]:

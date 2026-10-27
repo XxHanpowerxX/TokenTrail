@@ -1,8 +1,12 @@
 """Score E1 (token IDs) and E2 (layer-0 KV only) against the client-side ground truth.
 
-  python src/evaluate.py            # every runs/<config>/
-Writes results/results.json, results/results.md and results/transcripts/<config>/<conv>.{e1,e2}.txt
+  python src/evaluate.py                                    # every runs/<config>/ made with qwen3-4b
+  python src/evaluate.py --model models/qwen3-8b.gguf [config ...]
+Tables default to work/<model stem>_l0_tables.npz and are built on first use.
+Writes <out>/results.json, <out>/results.md and <out>/transcripts/<config>/<conv>.{e1,e2}.txt
+(<out> = results/, or results/<model stem>/ for a model other than qwen3-4b)
 """
+import argparse
 import difflib
 import glob
 import json
@@ -14,11 +18,10 @@ import numpy as np
 from e1_transcript import render, transcript
 from e2_invert import invert_file
 from parse_state import summary
-from tt_common import Inverter, Model, sha256_file, unrotate
+from tt_common import Inverter, Model, build_tables, sha256_file, unrotate
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # poc/ (scripts live in poc/src/)
 MODEL = os.path.join(HERE, "models", "qwen3-4b.gguf")
-TABLES = os.path.join(HERE, "work", "qwen3-4b_l0_tables.npz")
 OUT = os.path.join(HERE, "results")
 
 
@@ -67,15 +70,37 @@ def pct(x, q=(0, 5, 50, 95, 100)):
     return [round(float(v), 5) for v in np.percentile(x, q)]
 
 
-def main(configs):
+def default_tables(model_path):
+    return os.path.join(HERE, "work", os.path.splitext(os.path.basename(model_path))[0] + "_l0_tables.npz")
+
+
+def main(model_path, tables, configs, out=OUT):
+    global OUT
+    OUT = out
     sys.stdout.reconfigure(encoding="utf-8")
-    m = Model(MODEL)
-    inv = Inverter(TABLES, m)
-    results = {"model": dict(m.fingerprint(), sha256=inv.meta.get("model_sha256")),
-               "tables_sha256": sha256_file(TABLES), "runs": []}
+    m = Model(model_path)
+    model_sha = sha256_file(model_path)
+    if not os.path.exists(tables):
+        print("building layer-0 tables:", tables, flush=True)
+        os.makedirs(os.path.dirname(tables), exist_ok=True)
+        build_tables(m, tables)
+    inv = Inverter(tables, m)
+    if inv.meta.get("model_sha256") != model_sha:
+        raise SystemExit(f"{tables} was built from a different model than {model_path}")
+    results = {"model": dict(m.fingerprint(), path=os.path.relpath(model_path, HERE).replace(os.sep, "/"),
+                             sha256=model_sha),
+               "tables": os.path.relpath(tables, HERE).replace(os.sep, "/"),
+               "tables_sha256": sha256_file(tables), "runs": []}
+    if not configs:  # every run acquired with this model
+        configs = []
+        for p in sorted(glob.glob(os.path.join(HERE, "runs", "*", "manifest.json"))):
+            if json.load(open(p, encoding="utf-8"))["model"]["sha256"] == model_sha:
+                configs.append(os.path.basename(os.path.dirname(p)))
     for cfg in configs:
         run = os.path.join(HERE, "runs", cfg)
         man = json.load(open(os.path.join(run, "manifest.json"), encoding="utf-8"))
+        if man["model"]["sha256"] != model_sha:
+            raise SystemExit(f"{cfg} was acquired with {man['model']['path']}, not {model_path}")
         tdir = os.path.join(OUT, "transcripts", cfg)
         os.makedirs(tdir, exist_ok=True)
         for gt_path in sorted(glob.glob(os.path.join(run, "ground_truth", "*.json"))):
@@ -182,6 +207,12 @@ def write_md(res):
 
 
 if __name__ == "__main__":
-    cfgs = sys.argv[1:] or sorted(os.path.basename(p) for p in glob.glob(os.path.join(HERE, "runs", "*"))
-                                  if os.path.exists(os.path.join(p, "manifest.json")))
-    main(cfgs)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default=MODEL, help="GGUF file (default models/qwen3-4b.gguf)")
+    ap.add_argument("--tables", help="layer-0 tables (default work/<model stem>_l0_tables.npz)")
+    ap.add_argument("--out", help="output dir (default results/, or results/<model stem>/ for another model)")
+    ap.add_argument("configs", nargs="*", help="runs/<config> to score (default: all made with --model)")
+    a = ap.parse_args()
+    stem = os.path.splitext(os.path.basename(a.model))[0]
+    out = a.out or (OUT if os.path.abspath(a.model) == MODEL else os.path.join(OUT, stem))
+    main(os.path.abspath(a.model), os.path.abspath(a.tables or default_tables(a.model)), a.configs, os.path.abspath(out))
