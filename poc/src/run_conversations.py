@@ -6,6 +6,7 @@ ground truth, then saves slot 0 via POST /slots/0?action=save. Every artifact is
 into runs/<config>/manifest.json.
 
   python src/run_conversations.py --config fa_off_c4096 --fa off --ctx 4096
+  python src/run_conversations.py --model models/qwen3-8b.gguf --thinking on --config q8b_think_fa_off_c4096
 """
 import argparse
 import json
@@ -22,7 +23,7 @@ from tt_common import sha256_file
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # poc/ (scripts live in poc/src/)
 SERVER = os.path.join(HERE, "third_party", "llama-bin", "llama-server.exe")
-MODEL = os.path.join(HERE, "models", "qwen3-4b.gguf")
+MODEL = os.path.join(HERE, "models", "qwen3-4b.gguf")  # default for --model
 SEED = 42
 
 
@@ -52,11 +53,18 @@ def main():
     ap.add_argument("--ctk", default="f16")
     ap.add_argument("--ctv", default="f16")
     ap.add_argument("--port", type=int, default=8181)
-    ap.add_argument("--max-tokens", type=int, default=300)
-    ap.add_argument("--reasoning-budget", type=int, default=16)  # 0 is ignored by b11793 with this template
+    ap.add_argument("--model", default=MODEL, help="GGUF file (default models/qwen3-4b.gguf)")
+    ap.add_argument("--thinking", choices=["on", "off"], default="off",
+                    help="sets enable_thinking and appends /think or /no_think to the system prompt")
+    ap.add_argument("--max-tokens", type=int, default=None, help="default 300, or 2048 with --thinking on")
     ap.add_argument("--threads", type=int, default=os.cpu_count())
     ap.add_argument("--conversations", default=os.path.join(HERE, "data", "conversations.json"))
     a = ap.parse_args()
+    a.model = os.path.abspath(a.model)
+    if a.max_tokens is None:
+        a.max_tokens = 2048 if a.thinking == "on" else 300
+    think = a.thinking == "on"
+    model_sha = sha256_file(a.model)
 
     run = os.path.join(HERE, "runs", a.config)
     slots = os.path.join(run, "slots")
@@ -65,9 +73,9 @@ def main():
     os.makedirs(gt_dir, exist_ok=True)
     convs = json.load(open(a.conversations, encoding="utf-8"))
 
-    cmd = [SERVER, "-m", MODEL, "-c", str(a.ctx), "-np", "1", "--jinja",
+    cmd = [SERVER, "-m", a.model, "-c", str(a.ctx), "-np", "1", "--jinja",
            "--slot-save-path", slots + os.sep, "-fa", a.fa, "-ctk", a.ctk, "-ctv", a.ctv,
-           "--reasoning-budget", str(a.reasoning_budget), "--seed", str(SEED), "-t", str(a.threads),
+           "--seed", str(SEED), "-t", str(a.threads),
            "--host", "127.0.0.1", "--port", str(a.port), "--no-webui"]
     log_path = os.path.join(run, "server.log")
     base = f"http://127.0.0.1:{a.port}"
@@ -78,12 +86,13 @@ def main():
             props = requests.get(f"{base}/props").json()
             saves = []
             for conv in convs:
-                msgs = [{"role": "system", "content": conv["system"]}]
+                system = conv["system"] + (" /think" if think else " /no_think")
+                msgs = [{"role": "system", "content": system}]
                 exchanges = []
                 for user in conv["turns"]:
                     msgs.append({"role": "user", "content": user})
                     body = {"messages": msgs, "temperature": 0, "seed": SEED, "max_tokens": a.max_tokens,
-                            "chat_template_kwargs": {"enable_thinking": False}}
+                            "chat_template_kwargs": {"enable_thinking": think}}
                     t0 = now()
                     resp = requests.post(f"{base}/v1/chat/completions", json=body, timeout=1800).json()
                     m = resp["choices"][0]["message"]
@@ -100,7 +109,7 @@ def main():
                 t_save = now()
                 sr = requests.post(f"{base}/slots/0?action=save", json={"filename": fname}).json()
                 saves.append({"conversation": conv["id"], "file": fname, "t_save": t_save, "response": sr})
-                gt = {"id": conv["id"], "system": conv["system"], "canaries": conv["canaries"],
+                gt = {"id": conv["id"], "system": system, "canaries": conv["canaries"],
                       "exchanges": exchanges, "messages": msgs, "rendered_template": rendered,
                       "slot_file": fname}
                 with open(os.path.join(gt_dir, f"{conv['id']}.json"), "w", encoding="utf-8") as f:
@@ -120,7 +129,8 @@ def main():
         "config": vars(a), "server_cmd": cmd, "created_utc": now(),
         "host": {"platform": platform.platform(), "python": sys.version.split()[0]},
         "server_build": props.get("build_info"), "server_props": {k: props.get(k) for k in ("model_path", "n_ctx", "total_slots")},
-        "model": {"path": os.path.relpath(MODEL, HERE), "sha256": sha256_file(MODEL)},
+        "model": {"path": os.path.relpath(a.model, HERE).replace(os.sep, "/"), "sha256": model_sha},
+        "thinking": a.thinking,
         "server_exe_sha256": sha256_file(SERVER),
         "slot_saves": saves, "artifacts": files,
     }
