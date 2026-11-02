@@ -1,4 +1,5 @@
 """Verdict rules on small synthetic tables."""
+
 import os
 import sys
 import unittest
@@ -32,9 +33,19 @@ def run(cells, table, stored=None):
     c = e2.classify(table, rows, dist, vnorm, NOISE)
     best = np.array([table.tokens[r][0] for r in rows[:, 0]])
     status = c["status"]
-    r = {"table": table, "pos": np.arange(len(q)), "status": status, "reason": np.full(len(q), "", dtype=object),
-         "ids": np.where(status == CONFIDENT, best, -1), "margin": c["margin"], "cells": e2.open_cells(table, c),
-         "v_err": dist[:, 0] / vnorm, "k_err": np.zeros(len(q)), "v_type": "F16", "n_rot_v": 0}
+    r = {
+        "table": table,
+        "pos": np.arange(len(q)),
+        "status": status,
+        "reason": np.full(len(q), "", dtype=object),
+        "ids": np.where(status == CONFIDENT, best, -1),
+        "margin": c["margin"],
+        "cells": e2.open_cells(table, c),
+        "v_err": dist[:, 0] / vnorm,
+        "k_err": np.zeros(len(q)),
+        "v_type": "F16",
+        "n_rot_v": 0,
+    }
     return r if stored is None else e2.resolve_with_e1(r, np.asarray(stored))
 
 
@@ -85,7 +96,9 @@ class Verdicts(unittest.TestCase):
 class Shortlist(unittest.TestCase):
     def test_candidates_past_the_shortlist_are_still_listed(self):
         base = np.random.default_rng(3).normal(size=(1, 64)) * 100
-        rows = np.concatenate([base * (1 + i * 1e-5) for i in range(6)] + [base * 2]).astype(np.float32)
+        rows = np.concatenate([base * (1 + i * 1e-5) for i in range(6)] + [base * 2]).astype(
+            np.float32
+        )
         table = CacheTable(rows)
         q = rows[:1].astype(np.float64)
         short = e2.SHORTLIST
