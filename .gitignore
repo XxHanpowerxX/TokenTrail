@@ -33,6 +33,7 @@ llama-*-bin-*.zip
 
 # ---------------------------------------------------------------- Regenerable outputs
 poc/work/
+/work/
 *.npz
 *.npy
 

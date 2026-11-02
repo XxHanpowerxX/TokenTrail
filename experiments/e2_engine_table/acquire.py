@@ -1,15 +1,16 @@
 """Acquire the cluster and mixed slot files (F16 and q8_0) with llama-server."""
 
+import argparse
 import os
 
 import numpy as np
 import requests
 from tt_common import Model
 
-from recovery import REPO
-from recovery.llama_server import save_slot, server
+from experiments.llama_server import save_slot, server
 
-CLUSTER_TOKENS = os.path.join(REPO, "recovery", "data", "cluster_tokens.txt")
+HERE = os.path.dirname(os.path.abspath(__file__))
+CLUSTER_TOKENS = os.path.join(HERE, "cluster_tokens.txt")
 CACHES = {"f16": ["-fa", "off"], "q8_0": ["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"]}
 MIXED_RANDOM, MIXED_SEED = 6000, 3215
 
@@ -52,3 +53,18 @@ def mixed_tokens(ids: list[int], n_vocab: int, seed: int = MIXED_SEED) -> list[i
     rng = np.random.default_rng(seed)
     mixed = np.concatenate([ids, rng.choice(n_vocab, MIXED_RANDOM, replace=False)])
     return [int(t) for t in rng.permutation(mixed)]
+
+
+def main() -> None:
+    """Acquire the four slot files."""
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--poc", required=True, help="poc dir with models/ and third_party/")
+    ap.add_argument("--slots", required=True, help="output dir")
+    ap.add_argument("--port", type=int, default=8292)
+    ap.add_argument("--threads", type=int, default=16, help="16 was used for the recorded files")
+    a = ap.parse_args()
+    acquire_all(a.poc, a.slots, a.port, a.threads)
+
+
+if __name__ == "__main__":
+    main()
