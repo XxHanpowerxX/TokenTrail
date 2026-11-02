@@ -1,16 +1,4 @@
-"""E2 with a verdict per cell: recover tokens from layer-0 KV alone and say how far to trust each.
-
-Every cell gets one status:
-  confident   one table row fits and the next row is too far away to be the true one
-  ambiguous   another row is too close for V to rule out; every such token is listed
-  duplicate   the best row is shared by several tokens: no KV layer can tell them apart
-
-Only confident cells carry a token. A low K error never earns that status, because wrong tokens in
-the low-norm cluster pass K too (median 0.17%). K can only take it away: a confident cell whose K
-does not fit is downgraded. Stored tokens[] are never read here unless resolve_with_e1 is called.
-
-  python recovery/e2.py <model.gguf> <slot.bin> [--cache work/engine_tables.npz] [--use-stored] [--json out.json]
-"""
+"""Recover tokens from layer-0 KV, marking each cell confident, ambiguous or duplicate."""
 import argparse
 import copy
 import json
@@ -26,22 +14,15 @@ from tt_common import TT_USER_DEFINED, Model, token_bytes
 
 CONFIDENT, AMBIGUOUS, DUPLICATE, RESOLVED_E1, CONFLICT_E1 = "confident", "ambiguous", "duplicate", "resolved_e1", "conflict_e1"
 
-# How far a real cell can sit from its own row, relative to its norm, so a nearer row proves nothing.
-# Rounded up from the files they were picked on (0.0062% F16, 0.109% q8_0); held-out files reached
-# 0.0126% and 0.0998%, which MARGIN_MIN still covers. See recovery/NOTES.md.
+# Thresholds are explained in recovery/NOTES.md.
 NOISE_REL = {"F16": 1e-4, "Q8_0": 2e-3}
-MARGIN_MIN = 2.0  # reasoning and measurements in recovery/NOTES.md
-K_LIMIT_REL = 2e-3  # the true token's K error reached 0.045% (F16) and 0.096% (q8_0)
+MARGIN_MIN = 2.0
+K_LIMIT_REL = 2e-3
 SHORTLIST = 32
 
 
 def nearest(table: CacheTable, q: np.ndarray, batch: int = 256) -> tuple[np.ndarray, np.ndarray]:
-    """The SHORTLIST closest table rows per query, closest first: (rows, distances).
-
-    The squared-distance shortcut runs in double because thousands of rows lie within 1e-3 of each
-    other, which float32 cannot rank. Reported distances come straight from the rows, so a cell
-    equal to its row is at exactly 0.
-    """
+    """Return (rows, distances) of the SHORTLIST nearest table rows per query, closest first."""
     n, k = len(q), min(SHORTLIST, len(table.rows) - 1)
     rows, dist = np.empty((n, k), np.int64), np.empty((n, k), np.float64)
     q = q.astype(np.float64)
@@ -49,6 +30,7 @@ def nearest(table: CacheTable, q: np.ndarray, batch: int = 256) -> tuple[np.ndar
     with ThreadPoolExecutor(workers) as pool:
         for a in range(0, n, batch):
             x = q[a:a + batch]
+            # float64: float32 cannot rank rows this close together
             d = table.row_norm2[None, :] - 2.0 * (x @ table.rows.T)
             parts = np.array_split(d, workers)
             top = np.concatenate(list(pool.map(lambda r: np.argpartition(r, k, axis=1)[:, :k], parts)))
@@ -60,12 +42,7 @@ def nearest(table: CacheTable, q: np.ndarray, batch: int = 256) -> tuple[np.ndar
 
 
 def floored_margin(dist: np.ndarray, vnorm: np.ndarray, noise: float) -> tuple[np.ndarray, np.ndarray]:
-    """(margin, radius base): runner-up distance over the best distance, floored at the noise level.
-
-    The floor matters when a cell lands exactly on a row. The plain ratio is then infinite, yet the
-    true row may be the runner-up, a few F16 steps away. With the floor, a true row within the noise
-    level always gives margin <= 1, so any cutoff above 1 keeps such a cell from being confident.
-    """
+    """Return (margin, base): runner-up distance over max(best distance, noise floor)."""
     base = np.maximum(dist[:, 0], noise * vnorm)
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.nan_to_num(dist[:, 1] / base, nan=np.inf), base
@@ -73,7 +50,7 @@ def floored_margin(dist: np.ndarray, vnorm: np.ndarray, noise: float) -> tuple[n
 
 def classify(table: CacheTable, rows: np.ndarray, dist: np.ndarray, vnorm: np.ndarray, noise: float,
              margin_min: float = MARGIN_MIN) -> dict:
-    """Status, margin and candidate rows per cell. Candidates are the rows margin_min cannot rule out."""
+    """Status, margin and candidate rows per cell."""
     margin, base = floored_margin(dist, vnorm, noise)
     within = dist <= margin_min * base[:, None]
     within[:, 0] = True
@@ -84,7 +61,7 @@ def classify(table: CacheTable, rows: np.ndarray, dist: np.ndarray, vnorm: np.nd
 
 
 def fill_truncated(table: CacheTable, q: np.ndarray, c: dict, batch: int = 256) -> None:
-    """A cell can have more rows in range than the shortlist holds: search the whole table for those."""
+    """List all candidate rows for cells whose candidates overflowed the shortlist."""
     todo = np.flatnonzero(c["truncated"])
     q = q.astype(np.float64)
     for a in range(0, len(todo), batch):
@@ -96,13 +73,13 @@ def fill_truncated(table: CacheTable, q: np.ndarray, c: dict, batch: int = 256) 
 
 
 def apply_k(status: np.ndarray, reason: np.ndarray, k_err: np.ndarray) -> None:
-    """K can only lower a verdict: a confident cell whose K does not fit becomes ambiguous."""
+    """Downgrade confident cells whose K error is too high to ambiguous."""
     bad = (status == CONFIDENT) & (k_err > K_LIMIT_REL)
     status[bad], reason[bad] = AMBIGUOUS, "k_mismatch"
 
 
 def open_cells(table: CacheTable, c: dict) -> dict:
-    """Candidates of every cell that is not confident, keyed by cell index."""
+    """Candidates of each non-confident cell, keyed by cell index."""
     return {int(i): {"candidates": [int(t) for r in c["cand_rows"][i] if table.counts[r] == 1 for t in table.tokens[r]],
                      "groups": [table.group_of_row[int(r)] for r in c["cand_rows"][i] if table.counts[r] > 1]}
             for i in np.flatnonzero(c["status"] != CONFIDENT)}
@@ -137,19 +114,13 @@ def invert_file(tables: EngineTables, path: str, margin_min: float = MARGIN_MIN)
 
 
 def candidates(table: CacheTable, cell: dict) -> set[int]:
-    """Every token a non-confident cell could be, with its duplicate groups expanded."""
+    """All tokens a non-confident cell could be, duplicate groups expanded."""
     groups = table.groups
     return set(cell["candidates"]).union(*(map(int, groups[g]) for g in cell["groups"]))
 
 
 def resolve_with_e1(r: dict, stored: np.ndarray) -> dict:
-    """Settle non-confident cells from the stored token list, and check confident cells against it.
-
-    A stored token among a cell's candidates resolves it. One outside them, or one that disagrees
-    with a confident cell, is a conflict between two pieces of evidence and is left open: the cell
-    drops its token and keeps stored_token for the examiner. Resolved tokens rest on tokens[], not
-    on KV, which is why they keep a status of their own.
-    """
+    """Resolve open cells from stored tokens[]; a disagreement becomes conflict_e1 with no token."""
     status, ids = r["status"].copy(), r["ids"].copy()
     table, cells = r["table"], {i: dict(c) for i, c in r["cells"].items()}
     in_range = np.flatnonzero(r["pos"] < len(stored))
@@ -179,11 +150,7 @@ def _label(m: Model, r: dict, i: int) -> str:
 
 
 def transcript_ids(m: Model, r: dict) -> tuple[Model, list[int]]:
-    """A model and id list for poc's transcript(): open cells become visible markers in the text.
-
-    Each marker is an extra USER_DEFINED vocabulary entry, which detok prints verbatim. Only the
-    copy of the model is extended, and no text in the conversation can produce one.
-    """
+    """Model copy and ids for transcript(), with open cells as extra USER_DEFINED marker tokens."""
     marked = copy.copy(m)
     marked.vocab, marked.token_type = list(m.vocab), list(m.token_type)
     ids = [int(t) for t in r["ids"]]
@@ -200,7 +167,7 @@ def status_counts(r: dict) -> dict:
 
 
 def report(r: dict) -> dict:
-    """JSON view: one entry per open cell, and each duplicate group once."""
+    """JSON report of open cells and duplicate groups."""
     open_cells = []
     used = set()
     for i, cell in r["cells"].items():
