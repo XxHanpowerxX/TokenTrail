@@ -1,8 +1,10 @@
 """Score E2 on the PoC, cluster and mixed slot files, and check the requirements."""
 
+import argparse
 import glob
 import json
 import os
+import sys
 from collections import Counter
 
 import numpy as np
@@ -12,12 +14,12 @@ from parse_state import summary
 from tt_common import Model, sha256_file
 
 from recovery import REPO
-from recovery.engine_table import EngineTables
+from recovery.engine_table import EngineTables, load
 from recovery.render import transcript_ids
 from recovery.slots import invert_file
 from recovery.verdicts import Status, candidates, resolve_with_e1, status_counts
 
-OUT = os.path.join(REPO, "recovery", "results", "scores.json")
+OUT = os.path.join(REPO, "work", "e2_scores.json")  # git-ignored; the README has the table
 POC_RESULTS = os.path.join(REPO, "poc", "results", "results.json")
 SLOTS = ("cluster_f16.bin", "cluster_q8_0.bin", "holdout_f16.bin", "holdout_q8_0.bin")
 
@@ -62,7 +64,7 @@ def expected_poc_totals() -> tuple[int, int]:
 
 
 def write(res: dict) -> None:
-    """Write res to results/scores.json."""
+    """Write res to OUT."""
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
@@ -138,3 +140,25 @@ def score_slot(tables: EngineTables, path: str) -> dict:
 def _load_json(path: str):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def main() -> int:
+    """Score everything, write OUT and return 1 if a requirement fails."""
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--poc", required=True, help="poc dir with models/ and runs/")
+    ap.add_argument("--slots", required=True, help="dir with the acquired slot files")
+    ap.add_argument("--cache", default=os.path.join(REPO, "work", "engine_tables.npz"))
+    a = ap.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")
+    m = Model(os.path.join(a.poc, "models", "qwen3-4b.gguf"))
+    res, rows = score_all(
+        m, load(m, a.cache), a.poc, a.slots, on_row=lambda r: print(r, flush=True)
+    )
+    write(res)
+    fails = check(res, rows, *expected_poc_totals())
+    print(f"wrote {OUT}; requirements {'FAILED: ' + '; '.join(fails) if fails else 'met'}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
