@@ -9,7 +9,7 @@ import numpy as np
 
 from recovery.engine_table import CacheTable
 
-# Thresholds are explained in recovery/NOTES.md.
+# Thresholds are explained in recovery/README.md.
 NOISE_REL = {"F16": 1e-4, "Q8_0": 2e-3}
 MARGIN_MIN = 2.0
 SHORTLIST = 32
