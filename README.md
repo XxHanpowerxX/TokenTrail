@@ -30,6 +30,7 @@ experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
   e2_engine_table/   acquisition and scoring behind recovery/'s results
   vocab_collision/   whole-vocabulary collision test of layer-0 V inversion
+  langurtrace/       setup and checks of the LangurTrace comparison tool
 scripts/             repository tooling (large-file check)
 ```
 

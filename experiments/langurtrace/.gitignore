@@ -1,0 +1,5 @@
+# Untrusted third-party downloads, the virtualenv and run output.
+# Refetch with the pinned commits and hashes in README.md.
+third_party/
+.venv/
+work/
