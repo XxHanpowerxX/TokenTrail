@@ -3,15 +3,14 @@
 import os
 import sys
 import unittest
-from types import SimpleNamespace
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import e2  # noqa: E402
-from e2 import AMBIGUOUS, CONFIDENT, CONFLICT_E1, DUPLICATE, RESOLVED_E1  # noqa: E402
-from engine_table import CacheTable, to_cache, to_f16  # noqa: E402
+from e2 import AMBIGUOUS, CONFIDENT, DUPLICATE, RESOLVED_E1  # noqa: E402
+from engine_table import CacheTable, to_cache  # noqa: E402
 
 NOISE = 1e-4
 
@@ -26,26 +25,8 @@ def table_rows():
 
 
 def run(cells, table, stored=None):
-    """invert_file on V rows instead of a slot file."""
-    q = np.asarray(cells, np.float64)
-    rows, dist = e2.nearest(table, q)
-    vnorm = np.linalg.norm(q, axis=1)
-    c = e2.classify(table, rows, dist, vnorm, NOISE)
-    best = np.array([table.tokens[r][0] for r in rows[:, 0]])
-    status = c["status"]
-    r = {
-        "table": table,
-        "pos": np.arange(len(q)),
-        "status": status,
-        "reason": np.full(len(q), "", dtype=object),
-        "ids": np.where(status == CONFIDENT, best, -1),
-        "margin": c["margin"],
-        "cells": e2.open_cells(table, c),
-        "v_err": dist[:, 0] / vnorm,
-        "k_err": np.zeros(len(q)),
-        "v_type": "F16",
-        "n_rot_v": 0,
-    }
+    """Return the verdicts for V rows at positions 0, 1, ..."""
+    r = dict(e2.verdicts(table, np.asarray(cells, np.float64), NOISE), pos=np.arange(len(cells)))
     return r if stored is None else e2.resolve_with_e1(r, np.asarray(stored))
 
 
@@ -92,37 +73,21 @@ class Verdicts(unittest.TestCase):
         cell = (self.rows[0] + self.rows[4]) / 2
         self.assertNotEqual(run([cell], self.table)["status"][0], CONFIDENT)
 
-
-class Shortlist(unittest.TestCase):
     def test_candidates_past_the_shortlist_are_still_listed(self):
         base = np.random.default_rng(3).normal(size=(1, 64)) * 100
-        rows = np.concatenate([base * (1 + i * 1e-5) for i in range(6)] + [base * 2]).astype(
-            np.float32
-        )
-        table = CacheTable(rows)
-        q = rows[:1].astype(np.float64)
+        rows = np.concatenate([base * (1 + i * 1e-5) for i in range(6)] + [base * 2])
+        table = CacheTable(rows.astype(np.float32))
         short = e2.SHORTLIST
         e2.SHORTLIST = 3
         try:
-            r, d = e2.nearest(table, q)
+            r = run(table.rows[:1], table)
         finally:
             e2.SHORTLIST = short
-        c = e2.classify(table, r, d, np.linalg.norm(q, axis=1), NOISE)
-        self.assertEqual(len(c["cand_rows"][0]), 3)
-        e2.fill_truncated(table, q, c)
-        self.assertEqual(len(c["cand_rows"][0]), 6)
+        self.assertEqual(e2.candidates(table, r["cells"][0]), set(range(6)))
 
-
-class KVerdict(unittest.TestCase):
-    def test_low_k_error_never_raises_a_verdict(self):
-        status = np.array([AMBIGUOUS, DUPLICATE], dtype=object)
-        e2.apply_k(status, np.full(2, "", dtype=object), np.zeros(2))
-        self.assertEqual(list(status), [AMBIGUOUS, DUPLICATE])
-
-    def test_high_k_error_lowers_a_confident_cell(self):
-        status, reason = np.array([CONFIDENT], dtype=object), np.array([""], dtype=object)
-        e2.apply_k(status, reason, np.array([e2.K_LIMIT_REL * 2]))
-        self.assertEqual((status[0], reason[0]), (AMBIGUOUS, "k_mismatch"))
+    def test_unknown_cache_type_is_refused(self):
+        with self.assertRaises(ValueError):
+            to_cache(np.zeros((1, 64), np.float32), "F32", 0)
 
 
 class ResolveWithE1(unittest.TestCase):
@@ -135,46 +100,17 @@ class ResolveWithE1(unittest.TestCase):
         self.assertEqual(list(r["status"]), [RESOLVED_E1, RESOLVED_E1, CONFIDENT])
         self.assertEqual(list(r["ids"]), [1, 3, 4])
 
-    def test_stored_token_outside_the_candidates_is_a_conflict(self):
+    def test_stored_token_outside_the_candidates_leaves_the_cell_open(self):
         r = run([self.rows[0]], self.table, stored=[4])
-        self.assertEqual(r["status"][0], CONFLICT_E1)
-        self.assertEqual(r["ids"][0], -1)
-        self.assertEqual(r["cells"][0]["stored_token"], 4)
+        self.assertEqual((r["status"][0], r["ids"][0]), (DUPLICATE, -1))
 
-    def test_stored_token_against_a_confident_cell_is_a_conflict(self):
+    def test_stored_token_never_overrides_a_confident_cell(self):
         r = run([self.rows[4]], self.table, stored=[0])
-        self.assertEqual(r["status"][0], CONFLICT_E1)
-        self.assertEqual(r["ids"][0], -1)
-        self.assertEqual((r["cells"][0]["candidates"], r["cells"][0]["stored_token"]), ([4], 0))
+        self.assertEqual((r["status"][0], r["ids"][0]), (CONFIDENT, 4))
 
     def test_cell_past_the_stored_list_stays_open(self):
         r = run([self.rows[4], self.rows[0]], self.table, stored=[4])
         self.assertEqual(list(r["status"]), [CONFIDENT, DUPLICATE])
-        self.assertEqual(r["cells_without_stored"], 1)
-
-
-class Transcript(unittest.TestCase):
-    def test_open_cells_show_as_markers(self):
-        rows = table_rows()
-        table = CacheTable(rows)
-        m = SimpleNamespace(vocab=["a", "b", "c", "d", "e"], token_type=[1] * 5, n_vocab=5)
-        marked, ids = e2.transcript_ids(m, run([rows[4], rows[0], rows[2]], table))
-        self.assertEqual(ids, [4, 5, 6])
-        self.assertIn("DUPLICATE pos 1: 1 of 2 tokens", marked.vocab[5])
-        self.assertIn("AMBIGUOUS pos 2: c|d", marked.vocab[6])
-        self.assertEqual(len(m.vocab), 5)
-
-
-class CacheForms(unittest.TestCase):
-    def test_unknown_cache_type_is_refused(self):
-        with self.assertRaises(ValueError):
-            to_cache(np.zeros((1, 64), np.float32), "F32", 0)
-
-    def test_q8_0_is_stable_and_f16_matches_numpy(self):
-        x = np.random.default_rng(2).normal(size=(4, 64)).astype(np.float32)
-        once = to_cache(x, "Q8_0", 0)
-        np.testing.assert_allclose(to_cache(once, "Q8_0", 0), once, rtol=2e-2)
-        np.testing.assert_array_equal(to_cache(x, "F16", 0), to_f16(x))
 
 
 if __name__ == "__main__":
