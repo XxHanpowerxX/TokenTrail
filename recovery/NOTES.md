@@ -22,7 +22,7 @@ Numbers are in `results/scores.json`. `score.py` exits non-zero if any requireme
 
 ## How a cell gets its verdict
 
-1. **Table.** `V = W_v @ Q8_K(h)`, then F16, or rotation + Q8_0. The variant is chosen from the file's `v_type` and `n_rot_v`. Any other cache type is refused. Rows are compared in stored form, so a cell can match a row exactly.
+1. **Table.** `V = W_v @ Q8_K(h)` and `K = RoPE(RMSNorm_head(W_k @ Q8_K(h)) * k_norm, pos)`, then F16, or rotation + Q8_0. The variant is chosen from the file's `v_type` and `n_rot_v`. Any other cache type is refused. Rows are compared in stored form, so a cell can match a row exactly.
 2. **Duplicates.** Tokens with identical rows share one table row, so the runner-up is always a different row. A best row with more than one token is `duplicate` and carries no token.
 3. **Margin.** `runner-up distance / max(best distance, noise floor × ‖v‖)`. Below 2 is `ambiguous`, and every token within 2 × that base is listed.
 4. **K.** K can only lower a verdict. There is no K re-rank: the audit found it made 3 real tokens worse, and here the answer always comes from V.

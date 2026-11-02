@@ -1,14 +1,4 @@
-"""Check the per-cell E2 verdicts on real files. Exits non-zero if a requirement fails.
-
-Regression: the 16 PoC slot files must stay at 100% with every cell confident, and their E2
-transcripts must equal E1 byte for byte. Cluster: every token the plain table got wrong, in one
-F16 and one q8_0 file from make_cluster_slots.py. No wrong token may be confident, and the true
-token must be among the candidates of every open cell. Holdout: the same checks on files acquired
-after the thresholds were fixed, with the tokens in a new order and mixed with random vocabulary.
-Stored tokens[] are used for scoring, and for the E1 resolution step, nowhere else.
-
-  python recovery/score.py --poc <poc dir> --cluster <slots dir> --cache <tables.npz> [--vocab]
-"""
+"""Score E2 verdicts on the PoC, cluster and holdout files; exit non-zero if a requirement fails."""
 import argparse
 import glob
 import json
@@ -88,7 +78,7 @@ def score_cluster(m, tables, path, ttype):
 
 
 def score_vocab(tables, v_type, n_rot, norm_cluster):
-    """Which tokens can ever be confident? Each row against its neighbours, as a noise-free cell."""
+    """Count tokens that could never be confident, even as noise-free cells."""
     t = tables.for_cache(v_type, n_rot)
     rows, dist = nearest(t, t.rows)
     other = dist[:, 1]  # dist[:, 0] is the row itself
@@ -122,7 +112,7 @@ def main():
     if a.vocab:
         e = m.weight("token_embd.weight")
         norm = np.linalg.norm(e, axis=1)
-        low = (norm >= 0.3660) & (norm <= 0.3675)  # experiments/vocab_collision README
+        low = (norm >= 0.3660) & (norm <= 0.3675)  # the low-norm cluster
         res["vocab"] = [score_vocab(tables, "F16", 0, low), score_vocab(tables, "Q8_0", 64, low)]
     elif os.path.exists(OUT):
         res["vocab"] = json.load(open(OUT, encoding="utf-8")).get("vocab")
