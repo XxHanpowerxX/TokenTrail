@@ -1,7 +1,4 @@
-"""Verdict rules on small synthetic tables. No model or slot file needed.
-
-  python -m unittest discover -s recovery/tests
-"""
+"""Verdict rules on small synthetic tables."""
 import os
 import sys
 import unittest
@@ -22,13 +19,13 @@ def table_rows():
     """Tokens 0 and 1 are identical, 2 and 3 are closer than the noise, 4 stands alone."""
     rng = np.random.default_rng(0)
     base = rng.normal(size=(3, 64)).astype(np.float32) * 100
-    base[1] *= 3  # the distances between these rows dwarf the noise
+    base[1] *= 3
     near = base[1] * (1 + 3e-5)
     return np.stack([base[0], base[0], base[1], near, base[2]])
 
 
 def run(cells, table, stored=None):
-    """invert_file without the file: V rows in, result dict out."""
+    """invert_file on V rows instead of a slot file."""
     q = np.asarray(cells, np.float64)
     rows, dist = e2.nearest(table, q)
     vnorm = np.linalg.norm(q, axis=1)
@@ -62,14 +59,12 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(e2.candidates(self.table, r["cells"][0]), {0, 1})
 
     def test_exact_hit_on_a_near_row_is_not_confident(self):
-        """The plain ratio is infinite here, and the true row may still be the other one."""
         r = run([self.rows[2]], self.table)
         self.assertEqual(r["status"][0], AMBIGUOUS)
         self.assertEqual(r["ids"][0], -1)
         self.assertEqual(e2.candidates(self.table, r["cells"][0]), {2, 3})
 
     def test_plain_margin_of_two_inside_the_noise_is_not_confident(self):
-        """Token 147815 in the F16 cluster file: wrong row at plain margin 2.0, gap 3.1e-5."""
         a, b = self.rows[2], self.rows[3]
         r = run([a + (b - a) / 3], self.table)
         self.assertEqual(r["status"][0], AMBIGUOUS)
@@ -83,7 +78,7 @@ class Verdicts(unittest.TestCase):
         self.assertIn(3, e2.candidates(self.table, r["cells"][0]))
 
     def test_row_from_nowhere_is_not_confident(self):
-        cell = (self.rows[0] + self.rows[4]) / 2  # equally far from two rows
+        cell = (self.rows[0] + self.rows[4]) / 2
         self.assertNotEqual(run([cell], self.table)["status"][0], CONFIDENT)
 
 
@@ -154,7 +149,7 @@ class Transcript(unittest.TestCase):
         self.assertEqual(ids, [4, 5, 6])
         self.assertIn("DUPLICATE pos 1: 1 of 2 tokens", marked.vocab[5])
         self.assertIn("AMBIGUOUS pos 2: c|d", marked.vocab[6])
-        self.assertEqual(len(m.vocab), 5)  # the real model is untouched
+        self.assertEqual(len(m.vocab), 5)
 
 
 class CacheForms(unittest.TestCase):

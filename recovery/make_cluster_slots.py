@@ -1,12 +1,4 @@
-"""Acquire the cluster slot files: every token the collision test failed on, as a raw prompt.
-
-Tokens come from data/cluster_tokens.json (the 2,172 failures of experiments/vocab_collision).
-Writes cluster_{f16,q8_0}.bin in id order, and holdout_{f16,q8_0}.bin with the same tokens shuffled
-among 6,000 random vocabulary tokens, so positions and batch layout differ from the files the
-thresholds were picked on. Slot files are never committed; recovery/score.py records their hashes.
-
-  python recovery/make_cluster_slots.py --poc <poc dir with models/ and third_party/> --slots <dir>
-"""
+"""Acquire cluster and holdout slot files (F16 and q8_0) from data/cluster_tokens.json."""
 import argparse
 import json
 import os

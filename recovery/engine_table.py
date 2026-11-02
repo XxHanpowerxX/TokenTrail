@@ -1,16 +1,4 @@
-"""Vocabulary tables built with the engine's own arithmetic, for layer-0 V/K lookup.
-
-poc/src/tt_common.py build_tables computes V = W_v @ h. ggml does not: it multiplies Q4_K/Q6_K
-weights by the activation quantised to Q8_K, one scale per 256-element block (ggml-quants.c
-quantize_row_q8_K_ref; repack.cpp uses the same scale). So the value that reaches the cache is
-    V = W_v @ Q8_K(h)
-    K = RoPE(RMSNorm_head(W_k @ Q8_K(h)) * k_norm, pos)
-followed by F16, or by Hadamard rotation + Q8_0. Against real slot files this leaves an error of
-0.0062% (F16) and 0.109% (q8_0) instead of 2.5%, see experiments/vocab_collision/README.md.
-
-CacheTable holds these rows in the form the file stores them, so a cell can match a row exactly.
-Tokens whose rows are byte-identical share one table row: nothing in V can separate them.
-"""
+"""Layer-0 V/K vocabulary tables computed as llama.cpp does: W @ Q8_K(h), then cache quantisation."""
 import json
 import os
 import sys
@@ -26,7 +14,7 @@ QK_K, QK8_0 = 256, 32
 
 
 def q8k(x: np.ndarray) -> np.ndarray:
-    """Round-trip through Q8_K: returns the value ggml's integer dot product effectively uses."""
+    """Round-trip through Q8_K (256-element blocks)."""
     n, d = x.shape
     b = x.reshape(n, d // QK_K, QK_K)
     i = np.abs(b).argmax(2)[..., None]
@@ -38,7 +26,7 @@ def q8k(x: np.ndarray) -> np.ndarray:
 
 
 def q8_0(x: np.ndarray) -> np.ndarray:
-    """Round-trip through Q8_0 as the x86 quantize_row_q8_0 writes it."""
+    """Round-trip through Q8_0 (32-element blocks)."""
     n, d = x.shape
     b = x.reshape(n, d // QK8_0, QK8_0)
     amax = np.abs(b).max(2, keepdims=True)
@@ -53,7 +41,7 @@ def to_f16(x: np.ndarray) -> np.ndarray:
 
 
 def rms_norm_engine(x: np.ndarray, w: np.ndarray, eps: float) -> np.ndarray:
-    """ggml_compute_forward_rms_norm_f32: float32 squares summed in double, y = x * scale * w."""
+    """RMSNorm matching ggml's float32 implementation."""
     sq = (x * x).astype(np.float64).sum(-1, keepdims=True)
     mean = (sq / x.shape[-1]).astype(np.float32)
     scale = np.float32(1.0) / np.sqrt(mean + np.float32(eps))
@@ -61,7 +49,7 @@ def rms_norm_engine(x: np.ndarray, w: np.ndarray, eps: float) -> np.ndarray:
 
 
 def to_cache(x: np.ndarray, ggml_type: str, n_rot: int) -> np.ndarray:
-    """What the cache stores for the float32 rows x. Other cache types have no noise model yet."""
+    """Rows x as an F16 or (rotated) Q8_0 cache stores them."""
     if ggml_type == "F16":
         return to_f16(x)
     if ggml_type == "Q8_0":
@@ -70,12 +58,12 @@ def to_cache(x: np.ndarray, ggml_type: str, n_rot: int) -> np.ndarray:
 
 
 def build(m: Model, chunk: int = 8192) -> tuple[np.ndarray, np.ndarray]:
-    """Layer-0 V and K (before RoPE) for every token, float32, before cache quantisation."""
+    """Layer-0 V and pre-RoPE K for every token, before cache quantisation."""
     types = (m.tensors[n].tensor_type.name for n in ("token_embd.weight", "blk.0.attn_k.weight", "blk.0.attn_v.weight"))
     if not all(t.endswith("_K") for t in types):
         raise ValueError("the Q8_K activation step only applies to Q4_K/Q5_K/Q6_K weights")
     attn_norm = m.weight("blk.0.attn_norm.weight").reshape(-1)
-    # double, because ggml's integer dot product has no float32 accumulation error
+    # float64 to match ggml's exact integer dot product
     wk = m.weight("blk.0.attn_k.weight").astype(np.float64)
     wv = m.weight("blk.0.attn_v.weight").astype(np.float64)
     k_norm = m.weight("blk.0.attn_k_norm.weight").reshape(-1)
@@ -90,7 +78,7 @@ def build(m: Model, chunk: int = 8192) -> tuple[np.ndarray, np.ndarray]:
 
 
 def load(m: Model, cache: str) -> "EngineTables":
-    """Load the tables from cache, building them on first use. Bound to the model's SHA-256."""
+    """Load the tables from cache, building them on first use."""
     sha = sha256_file(m.path)
     if os.path.exists(cache):
         z = np.load(cache)
@@ -122,7 +110,7 @@ class EngineTables:
 
 
 class CacheTable:
-    """Distinct V rows as stored in a cache of one type, each with the tokens that produce it."""
+    """Distinct stored V rows, each with the tokens that produce it."""
 
     def __init__(self, rows: np.ndarray):
         unique, inverse, counts = np.unique(rows, axis=0, return_inverse=True, return_counts=True)
@@ -132,7 +120,7 @@ class CacheTable:
         self.row_of = inverse.ravel()
         order = np.argsort(self.row_of, kind="stable")
         self.tokens = np.split(order, np.cumsum(counts)[:-1])
-        # groups are numbered by lowest token id, so the numbering does not depend on row order
+        # number duplicate groups by lowest token id
         dup = sorted(int(t[0]) for t in self.tokens if len(t) > 1)
         self.group_of_row = {int(self.row_of[t]): g for g, t in enumerate(dup)}
 
