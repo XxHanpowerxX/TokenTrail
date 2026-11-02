@@ -17,10 +17,10 @@ PoC transcripts equal E1 byte for byte, with all 80 canaries. The PoC E2 got 9 a
 
 ## Method
 
-1. **Table:** `V = W_v @ Q8_K(h)` and `K = RoPE(RMSNorm_head(W_k @ Q8_K(h)) * k_norm, pos)`, then F16 or rotation + Q8_0, chosen from the file's cache type. Rows are compared in stored form; identical rows are merged.
+1. **Table:** `V = W_v @ Q8_K(h)`, then F16 or rotation + Q8_0, chosen from the file's cache type. Rows are compared in stored form; identical rows are merged.
 2. **Margin:** runner-up distance / max(best distance, floor × ‖v‖), with floor 1e-4 (F16) and 2e-3 (q8_0). Below 2 is `ambiguous`. The floor is the measured cell-to-row noise, rounded up; without it, token 147815 is wrong at a plain margin of 2.0.
-3. **K:** only downgrades a confident cell (relative error > 0.2%). There is no K re-rank.
-4. **E1** (`--use-stored`): a stored token among the candidates gives `resolved_e1`; any disagreement gives `conflict_e1` with no token.
+3. **K is not used.** Wrong tokens in the low-norm cluster pass K too, and a K veto never fired on any file.
+4. **E1** (`--use-stored`): a stored token among an open cell's candidates gives `resolved_e1`. A stored token that disagrees with KV changes nothing.
 
 ## Running
 
@@ -30,7 +30,7 @@ Use the `poc/.venv` Python; dependencies are `poc/requirements.txt` (numpy, requ
 python -m unittest discover -s recovery/tests
 python recovery/e2.py <model.gguf> <slot.bin> --cache work/engine_tables.npz [--use-stored] [--json out.json]
 python recovery/make_cluster_slots.py --poc <poc dir> --slots <dir>
-python recovery/score.py --poc <poc dir> --cluster <dir> --cache work/engine_tables.npz [--vocab]
+python recovery/score.py --poc <poc dir> --cluster <dir> --cache work/engine_tables.npz
 ```
 
 The unit tests need no model or slot file. The tables (1.2 GB, git-ignored) build in about 30 s on first use. Acquisition takes about 10 min and scoring about 8. Slot files are not kept; their hashes are in `results/scores.json`.
@@ -39,7 +39,7 @@ The unit tests need no model or slot file. The tables (1.2 GB, git-ignored) buil
 
 - Held-out F16 noise reached 1.26e-4, above the 1e-4 floor: headroom over the cutoff is 1.6×, not the planned 3.2×.
 - On q8_0, 189 of 236 non-duplicate cluster cells are correct but flagged, with a median of 2,062 candidates.
-- The K limit was raised from 0.1% to 0.2% after the held-out test and is untested on fresh data.
+- E1 and KV disagreeing (a sign of an edited `tokens[]`) is not flagged.
 - Cluster and held-out files share the same 2,172 hard tokens.
 - One machine, one build, 16 threads. Floors are per model; other models need their own measurement.
 - Not run on Role-D's branch, whose `split_chatml` change touches a function used here.

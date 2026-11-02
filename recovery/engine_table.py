@@ -1,4 +1,4 @@
-"""Build layer-0 V/K vocabulary tables with llama.cpp's arithmetic."""
+"""Build the layer-0 V vocabulary table with llama.cpp's arithmetic."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import numpy as np
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "poc", "src"))
 
-from tt_common import Model, rope_neox, sha256_file, unrotate  # noqa: E402
+from tt_common import Model, sha256_file, unrotate  # noqa: E402
 
 QK_K, QK8_0 = 256, 32
 
@@ -59,53 +59,44 @@ def to_cache(x: np.ndarray, ggml_type: str, n_rot: int) -> np.ndarray:
     raise ValueError(f"no engine table for cache type {ggml_type}")
 
 
-def build(m: Model, chunk: int = 8192) -> tuple[np.ndarray, np.ndarray]:
-    """Compute layer-0 V and pre-RoPE K for every token, before cache quantisation."""
-    types = (
-        m.tensors[n].tensor_type.name
-        for n in ("token_embd.weight", "blk.0.attn_k.weight", "blk.0.attn_v.weight")
-    )
+def build(m: Model, chunk: int = 8192) -> np.ndarray:
+    """Compute layer-0 V for every token, before cache quantisation."""
+    types = (m.tensors[n].tensor_type.name for n in ("token_embd.weight", "blk.0.attn_v.weight"))
     if not all(t.endswith("_K") for t in types):
         raise ValueError("the Q8_K activation step only applies to Q4_K/Q5_K/Q6_K weights")
     attn_norm = m.weight("blk.0.attn_norm.weight").reshape(-1)
     # float64 to match ggml's exact integer dot product
-    wk = m.weight("blk.0.attn_k.weight").astype(np.float64)
     wv = m.weight("blk.0.attn_v.weight").astype(np.float64)
-    k_norm = m.weight("blk.0.attn_k_norm.weight").reshape(-1)
-    nkv, hd = m.n_head_kv, m.head_dim
-    V, K = np.empty((m.n_vocab, nkv * hd), np.float32), np.empty((m.n_vocab, nkv * hd), np.float32)
+    V = np.empty((m.n_vocab, m.n_head_kv * m.head_dim), np.float32)
     for a in range(0, m.n_vocab, chunk):
         b = min(a + chunk, m.n_vocab)
         h = q8k(
             rms_norm_engine(m.weight("token_embd.weight", slice(a, b)), attn_norm, m.eps)
         ).astype(np.float64)
         V[a:b] = (h @ wv.T).astype(np.float32)
-        K[a:b] = rms_norm_engine(
-            (h @ wk.T).astype(np.float32).reshape(-1, nkv, hd), k_norm, m.eps
-        ).reshape(-1, nkv * hd)
-    return V, K
+    return V
 
 
 def load(m: Model, cache: str) -> "EngineTables":
-    """Load the tables from cache, building them on first use."""
+    """Load the V table from cache, building it on first use."""
     sha = sha256_file(m.path)
     if os.path.exists(cache):
         z = np.load(cache)
         if json.loads(str(z["meta"]))["model_sha256"] != sha:
             raise ValueError(f"{cache} was built from a different model than {m.path}")
-        return EngineTables(m, z["V"], z["K"], sha)
-    V, K = build(m)
+        return EngineTables(z["V"], sha)
+    V = build(m)
     os.makedirs(os.path.dirname(os.path.abspath(cache)), exist_ok=True)
-    np.savez(cache, V=V, K=K, meta=json.dumps(dict(m.fingerprint(), model_sha256=sha)))
-    return EngineTables(m, V, K, sha)
+    np.savez(cache, V=V, meta=json.dumps(dict(m.fingerprint(), model_sha256=sha)))
+    return EngineTables(V, sha)
 
 
 class EngineTables:
-    """Float32 V/K tables for one model, with a stored-form table per cache type."""
+    """Float32 V table for one model, with a stored-form table per cache type."""
 
-    def __init__(self, m: Model, V: np.ndarray, K: np.ndarray, model_sha256: str = ""):
-        """Wrap tables V and K built from model m."""
-        self.m, self.V, self.K, self.model_sha256 = m, V, K, model_sha256
+    def __init__(self, V: np.ndarray, model_sha256: str = ""):
+        """Wrap table V of the model with this SHA-256."""
+        self.V, self.model_sha256 = V, model_sha256
         self._cache = {}
 
     def for_cache(self, v_type: str, n_rot_v: int) -> "CacheTable":
@@ -114,14 +105,6 @@ class EngineTables:
         if key not in self._cache:
             self._cache[key] = CacheTable(to_cache(self.V, v_type, n_rot_v))
         return self._cache[key]
-
-    def predict_k(self, ids: np.ndarray, pos: np.ndarray, k_type: str, n_rot_k: int) -> np.ndarray:
-        """Return K for each (token, position) in stored form."""
-        nkv, hd = self.m.n_head_kv, self.m.head_dim
-        k = rope_neox(self.K[ids].reshape(-1, nkv, hd), pos, hd, self.m.rope_base).reshape(
-            len(ids), -1
-        )
-        return to_cache(k, k_type, n_rot_k)
 
 
 class CacheTable:
