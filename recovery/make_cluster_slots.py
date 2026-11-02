@@ -19,26 +19,8 @@ CONFIGS = {
 def acquire(server, model, slots, name, args, ids, port):
     """Run llama-server on prompt ids and save its slot as <slots>/<name>.bin."""
     base = f"http://127.0.0.1:{port}"
-    cmd = [
-        server,
-        "-m",
-        model,
-        "-c",
-        str(len(ids) + 16),
-        "-np",
-        "1",
-        "--slot-save-path",
-        slots + os.sep,
-        "--seed",
-        "42",
-        "-t",
-        "16",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        str(port),
-        "--no-webui",
-    ] + args
+    cmd = [server, "-m", model, "-c", str(len(ids) + 16), "--slot-save-path", slots + os.sep]
+    cmd += f"-np 1 --seed 42 -t 16 --host 127.0.0.1 --port {port} --no-webui".split() + args
     with open(os.path.join(slots, name + ".server.log"), "wb") as log:
         proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -76,21 +58,14 @@ def main():
         ids = json.load(f)["tokens"]
     server = os.path.join(a.poc, "third_party", "llama-bin", "llama-server.exe")
     model = os.path.join(a.poc, "models", "qwen3-4b.gguf")
-    os.makedirs(a.slots, exist_ok=True)
+    slots = os.path.abspath(a.slots)
+    os.makedirs(slots, exist_ok=True)
     rng = np.random.default_rng(3215)
     mixed = np.concatenate([ids, rng.choice(151936, 6000, replace=False)])
     holdout = [int(t) for t in rng.permutation(mixed)]
     for name, args in CONFIGS.items():
-        acquire(server, model, os.path.abspath(a.slots), name, args, ids, a.port)
-        acquire(
-            server,
-            model,
-            os.path.abspath(a.slots),
-            name.replace("cluster", "holdout"),
-            args,
-            holdout,
-            a.port,
-        )
+        acquire(server, model, slots, name, args, ids, a.port)
+        acquire(server, model, slots, name.replace("cluster", "holdout"), args, holdout, a.port)
 
 
 if __name__ == "__main__":
