@@ -1,29 +1,79 @@
 {
-"model_sha256": "3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f",
-"noise_rel": {"F16": 0.0001, "Q8_0": 0.002},
-"margin_min": 2.0,
-"poc": [
-{"config": "fa_off_c16384", "conversation": "c1_insider", "cache": "F16", "cells": 1139, "status": {"confident": 1139}, "correct": 1139, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_off_c16384", "conversation": "c2_medical", "cache": "F16", "cells": 618, "status": {"confident": 618}, "correct": 618, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_off_c16384", "conversation": "c3_finance", "cache": "F16", "cells": 907, "status": {"confident": 907}, "correct": 907, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_off_c16384", "conversation": "c4_multilingual", "cache": "F16", "cells": 258, "status": {"confident": 258}, "correct": 258, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_off_c4096", "conversation": "c1_insider", "cache": "F16", "cells": 1139, "status": {"confident": 1139}, "correct": 1139, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_off_c4096", "conversation": "c2_medical", "cache": "F16", "cells": 618, "status": {"confident": 618}, "correct": 618, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_off_c4096", "conversation": "c3_finance", "cache": "F16", "cells": 907, "status": {"confident": 907}, "correct": 907, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_off_c4096", "conversation": "c4_multilingual", "cache": "F16", "cells": 258, "status": {"confident": 258}, "correct": 258, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096", "conversation": "c1_insider", "cache": "F16", "cells": 1375, "status": {"confident": 1375}, "correct": 1375, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096", "conversation": "c2_medical", "cache": "F16", "cells": 572, "status": {"confident": 572}, "correct": 572, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096", "conversation": "c3_finance", "cache": "F16", "cells": 1034, "status": {"confident": 1034}, "correct": 1034, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096", "conversation": "c4_multilingual", "cache": "F16", "cells": 491, "status": {"confident": 491}, "correct": 491, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096_q8_0", "conversation": "c1_insider", "cache": "Q8_0", "cells": 1375, "status": {"confident": 1375}, "correct": 1375, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096_q8_0", "conversation": "c2_medical", "cache": "Q8_0", "cells": 553, "status": {"confident": 553}, "correct": 553, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096_q8_0", "conversation": "c3_finance", "cache": "Q8_0", "cells": 1034, "status": {"confident": 1034}, "correct": 1034, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true},
-{"config": "fa_on_c4096_q8_0", "conversation": "c4_multilingual", "cache": "Q8_0", "cells": 489, "status": {"confident": 489}, "correct": 489, "transcript_equals_e1": true, "canaries": "5/5", "roles_ok": true}
-],
-"cluster": [
-{"file": "cluster_f16.bin", "sha256": "9b6a147d6f67ea67b5543a275bb16acf0113bad50f8f5bd79a7e46b7eda21220", "cache": "F16", "cells": 2172, "max_v_err_to_true_row": 6.207716614320542e-05, "kv_only": {"status": {"ambiguous": 5, "confident": 234, "duplicate": 1933}, "confident_wrong": 0, "truth_missing_from_candidates": 0, "ambiguous_candidates_per_cell": {"p0": 2.0, "p1": 2.0, "p50": 2.0, "p99": 2.96, "p100": 3.0}, "true_duplicates_confident": 0, "non_duplicates_confident": 234, "non_duplicates": 240}, "with_e1": {"status": {"confident": 234, "resolved_e1": 1938}, "correct": 2172}},
-{"file": "cluster_q8_0.bin", "sha256": "8209e8936d04d29838acaed48df50cfd292e612ecfa77164ccb41d2f5c36b2ea", "cache": "Q8_0", "cells": 2172, "max_v_err_to_true_row": 0.0008873828400095345, "kv_only": {"status": {"ambiguous": 189, "confident": 47, "duplicate": 1936}, "confident_wrong": 0, "truth_missing_from_candidates": 0, "ambiguous_candidates_per_cell": {"p0": 2.0, "p1": 2.0, "p50": 2062.0, "p99": 2080.12, "p100": 2081.0}, "true_duplicates_confident": 0, "non_duplicates_confident": 47, "non_duplicates": 236}, "with_e1": {"status": {"confident": 47, "resolved_e1": 2125}, "correct": 2172}},
-{"file": "holdout_f16.bin", "sha256": "b8d103410de80b1dbaed4deef2464fc7679737bc7fec1488d3a5f04f6c096c85", "cache": "F16", "cells": 8172, "max_v_err_to_true_row": 0.0001260969057668373, "kv_only": {"status": {"ambiguous": 5, "confident": 6165, "duplicate": 2002}, "confident_wrong": 0, "truth_missing_from_candidates": 0, "ambiguous_candidates_per_cell": {"p0": 2.0, "p1": 2.0, "p50": 2.0, "p99": 2.96, "p100": 3.0}, "true_duplicates_confident": 0, "non_duplicates_confident": 6165, "non_duplicates": 6171}, "with_e1": {"status": {"confident": 6165, "resolved_e1": 2007}, "correct": 8172}},
-{"file": "holdout_q8_0.bin", "sha256": "534e62be5b6342f67d987d21fe4a19863f2cc67a6885dbcc7fb782e745d52de7", "cache": "Q8_0", "cells": 8172, "max_v_err_to_true_row": 0.0009982437610408755, "kv_only": {"status": {"ambiguous": 192, "confident": 5975, "duplicate": 2005}, "confident_wrong": 0, "truth_missing_from_candidates": 0, "ambiguous_candidates_per_cell": {"p0": 2.0, "p1": 2.0, "p50": 2062.0, "p99": 2080.09, "p100": 2081.0}, "true_duplicates_confident": 0, "non_duplicates_confident": 5975, "non_duplicates": 6167}, "with_e1": {"status": {"confident": 5975, "resolved_e1": 2197}, "correct": 8172}}
-]
+ "model_sha256": "3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f",
+ "poc": [
+  {
+   "cache": "F16",
+   "files": 12,
+   "cells": 9316,
+   "confident": 9316,
+   "correct": 9316,
+   "transcripts_equal_e1": 12,
+   "roles_ok": 12,
+   "canaries": "60/60"
+  },
+  {
+   "cache": "Q8_0",
+   "files": 4,
+   "cells": 3451,
+   "confident": 3451,
+   "correct": 3451,
+   "transcripts_equal_e1": 4,
+   "roles_ok": 4,
+   "canaries": "20/20"
+  }
+ ],
+ "slots": [
+  {
+   "file": "cluster_f16.bin",
+   "sha256": "9b6a147d6f67ea67b5543a275bb16acf0113bad50f8f5bd79a7e46b7eda21220",
+   "cells": 2172,
+   "max_v_err_to_true_row": 6.207716614320542e-05,
+   "ambiguous": 5,
+   "confident": 234,
+   "duplicate": 1933,
+   "confident_wrong": 0,
+   "truth_missing_from_candidates": 0,
+   "candidates_p50": 2.0,
+   "correct_with_e1": 2172
+  },
+  {
+   "file": "cluster_q8_0.bin",
+   "sha256": "8209e8936d04d29838acaed48df50cfd292e612ecfa77164ccb41d2f5c36b2ea",
+   "cells": 2172,
+   "max_v_err_to_true_row": 0.0008873828400095345,
+   "ambiguous": 189,
+   "confident": 47,
+   "duplicate": 1936,
+   "confident_wrong": 0,
+   "truth_missing_from_candidates": 0,
+   "candidates_p50": 2062.0,
+   "correct_with_e1": 2172
+  },
+  {
+   "file": "holdout_f16.bin",
+   "sha256": "b8d103410de80b1dbaed4deef2464fc7679737bc7fec1488d3a5f04f6c096c85",
+   "cells": 8172,
+   "max_v_err_to_true_row": 0.0001260969057668373,
+   "ambiguous": 5,
+   "confident": 6165,
+   "duplicate": 2002,
+   "confident_wrong": 0,
+   "truth_missing_from_candidates": 0,
+   "candidates_p50": 2.0,
+   "correct_with_e1": 8172
+  },
+  {
+   "file": "holdout_q8_0.bin",
+   "sha256": "534e62be5b6342f67d987d21fe4a19863f2cc67a6885dbcc7fb782e745d52de7",
+   "cells": 8172,
+   "max_v_err_to_true_row": 0.0009982437610408755,
+   "ambiguous": 192,
+   "confident": 5975,
+   "duplicate": 2005,
+   "confident_wrong": 0,
+   "truth_missing_from_candidates": 0,
+   "candidates_p50": 2062.0,
+   "correct_with_e1": 8172
+  }
+ ]
 }
