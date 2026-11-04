@@ -1,0 +1,94 @@
+{
+ "validation": {
+  "fa_off_c16384": {
+   "cells": 2922,
+   "n_rot_v": 0,
+   "v_err_plain_table_p50": 0.012106303125619888,
+   "v_err_engine_model_max": 3.677638233057223e-05
+  },
+  "fa_off_c4096": {
+   "cells": 2922,
+   "n_rot_v": 0,
+   "v_err_plain_table_p50": 0.012106303125619888,
+   "v_err_engine_model_max": 3.677638233057223e-05
+  },
+  "fa_on_c4096": {
+   "cells": 3472,
+   "n_rot_v": 0,
+   "v_err_plain_table_p50": 0.012409847229719162,
+   "v_err_engine_model_max": 6.246640259632841e-05
+  },
+  "fa_on_c4096_q8_0": {
+   "cells": 3451,
+   "n_rot_v": 64,
+   "v_err_plain_table_p50": 0.014211773872375488,
+   "v_err_engine_model_max": 0.001086481031961739
+  }
+ },
+ "sweep": {
+  "seconds": 453,
+  "non_pad_entries": 151669,
+  "recovered_non_pad": {
+   "f16": 149767,
+   "q8_0": 149762
+  },
+  "v_err_max": {
+   "f16": 0.030826381896441015,
+   "q8_0": 0.03126707810178949
+  },
+  "user_defined_failing": {
+   "f16": 0,
+   "q8_0": 0
+  },
+  "user_defined_min_margin": {
+   "f16": 13.601115119102655,
+   "q8_0": 13.365468990796698
+  },
+  "exact_duplicate_tokens": 1930,
+  "exact_duplicate_groups": 8,
+  "failing_tokens": 2172,
+  "failing_by_type": {
+   "normal": 1898,
+   "control": 10,
+   "user_defined": 0,
+   "unused": 264
+  },
+  "chatml_tokens_failing": 0
+ },
+ "real_engine": {
+  "failing_tokens_tested": 2172,
+  "poc_e2_correct": {
+   "f16": 9,
+   "q8_0": 7
+  },
+  "k_err_median_of_chosen_token": {
+   "f16": 0.0016811422538012266,
+   "q8_0": 0.0032256226986646652
+  },
+  "tokenizer_reached_from_text": 236,
+  "tokenizer_reached_by_own_text": 232
+ },
+ "audit": {
+  "not_producible_by_regex": 1643,
+  "allowed_by_regex": 232,
+  "partial_utf8_undecided": 23,
+  "regex_contradictions_with_tokenizer": 0,
+  "cluster_tokens_s0_gap_below_2pct": 2215,
+  "failures_outside_cluster": 0,
+  "min_margin_outside_cluster": {
+   "f16": 1.3702611329017602,
+   "q8_0": 1.3537895756155134
+  },
+  "min_margin_outside_by_s0_gap_f16": {
+   "0.02": 1.3702611329017602,
+   "0.05": 2.3911648743372798,
+   "0.1": 4.275766462874304
+  },
+  "real_sample_tokens": 3998,
+  "real_sample_low_margin_tokens": 157,
+  "real_sample_poc_e2_correct": {
+   "f16": 3995,
+   "q8_0": 3995
+  }
+ }
+}
