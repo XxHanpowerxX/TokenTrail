@@ -1,5 +1,8 @@
 """Case folder and its hash-chained action log.
 
+Cases live in TokenTrail/case/<name>/ (git-ignored). `ingest` without --case opens the next
+caseNN there; --case takes a case name (case01) or any folder path.
+
 <case>/
   case.json                 case id, examiner, created time, tool version
   actions.jsonl             one JSON line per action; each line carries the SHA-256 of the line before
@@ -15,12 +18,14 @@ import hashlib
 import json
 import os
 import platform
+import re
 import sys
 from pathlib import Path
 
 from tokentrail import VERSION
 
 GENESIS = "0" * 64
+CASES = Path(__file__).resolve().parent.parent / "case"
 
 
 def utc_now() -> str:
@@ -125,6 +130,17 @@ class Case:
             json.loads(p.read_text(encoding="utf-8"))
             for p in sorted((self.root / "recovered").glob("*.json"))
         ]
+
+
+def resolve(arg: str | None) -> Path:
+    """Return the case folder: a bare name (case01) is under CASES, anything else is a path;
+    None gives the next unused caseNN under CASES."""
+    if arg is None:
+        taken = [int(m.group(1)) for p in CASES.glob("case*") if (m := re.fullmatch(r"case(\d+)", p.name))]
+        return CASES / f"case{max(taken, default=0) + 1:02d}"
+    if os.sep not in arg and "/" not in arg and not Path(arg).is_absolute():
+        return CASES / arg
+    return Path(arg)
 
 
 def inside(path: Path, root: Path) -> bool:

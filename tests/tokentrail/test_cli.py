@@ -10,6 +10,9 @@ from pathlib import Path
 
 import numpy as np
 
+from unittest import mock
+
+from tokentrail import case as case_mod
 from tokentrail import extract, tokens
 from tokentrail.case import Case
 from tokentrail.cli import main
@@ -139,6 +142,16 @@ class Pipeline(unittest.TestCase):
         lines[1] = lines[1].replace('"ingest"', '"ingestX"', 1)
         log.write_text("\n".join(lines) + "\n", encoding="utf-8")
         self.assertEqual(Case(self.case).verify_log(), (False, 3))
+
+    def test_ingest_without_case_opens_the_next_numbered_case(self):
+        cases = self.case.parent / "cases"
+        with mock.patch.object(case_mod, "CASES", cases):
+            for _ in range(2):
+                self.assertEqual(run("ingest", str(self.slot))[0], 0)
+            self.assertEqual(sorted(p.name for p in cases.iterdir()), ["case01", "case02"])
+            self.assertEqual(run("report", "--case", "case02")[0], 0)  # a bare name is under CASES
+            self.assertTrue((cases / "case02" / "report.md").exists())
+            self.assertEqual(Case(cases / "case01").meta()["case_id"], "case01")
 
     def test_case_inside_the_evidence_is_refused(self):
         with self.assertRaises(SystemExit):

@@ -33,37 +33,42 @@ python -m unittest discover -s tests -t .
 
 ## 2. Run a case
 
-A **case folder** holds everything the tool writes. It must sit outside the evidence; the tool refuses
-a case folder inside the input folder. Evidence is opened read-only and never copied, apart from slot
+A **case folder** holds everything the tool writes. The first `ingest` without `--case` creates the
+next numbered case under the repository's `case\` folder (`TokenTrail\case\case01`, then `case02`, ...)
+and prints its name. Later commands name the case with `--case case01`. `--case` also accepts any folder
+path, e.g. a case drive. `TokenTrail\case\` is git-ignored, so cases are never committed. The case
+folder must sit outside the evidence; the tool refuses a case folder inside the input folder. Evidence is opened read-only and never copied, apart from slot
 regions carved out of an image.
 
 ```powershell
-# 1. Ingest: any number of times into the same case (I01, I02, ...)
-python -m tokentrail ingest E:\evidence\slots --case C:\cases\case01 --examiner "Daniel Lai"
-python -m tokentrail ingest E:\evidence\memdump.raw --case C:\cases\case01
-python -m tokentrail ingest E:\evidence\c1_insider.bin --case C:\cases\case01
+# 1. Ingest: the first call creates TokenTrail\case\case01 and prints "case: case01"
+python -m tokentrail ingest E:\evidence\slots --examiner "Daniel Lai"
+#    then any number of times into the same case (I02, I03, ...)
+python -m tokentrail ingest E:\evidence\memdump.raw --case case01
+python -m tokentrail ingest E:\evidence\c1_insider.bin --case case01
 
 # 2. Recover every slot found
-python -m tokentrail recover --case C:\cases\case01 --model poc\models\qwen3-4b.gguf
+python -m tokentrail recover --case case01 --model poc\models\qwen3-4b.gguf
 
 # 3. Report
-python -m tokentrail report --case C:\cases\case01
+python -m tokentrail report --case case01
 ```
 
-Then open `C:\cases\case01\report.md`.
+Then open `TokenTrail\case\case01\report.md`.
 
 ### Options
 
-`ingest INPUT --case DIR`
+`ingest INPUT [--case NAME|DIR]`
 
 | Option | Meaning |
 |---|---|
 | `INPUT` | A file, folder (walked recursively; symlinks skipped) or raw image. A single file that is not itself a known artifact is carved as an image automatically |
+| `--case` | Case to add to: a name (`case01`, under `TokenTrail\case\`) or a folder path (created if missing). Left out: a new case `caseNN`, numbered after the highest existing one |
 | `--image` | Carve a single file even if it starts with a slot header |
 | `--examiner NAME` | Examiner name in `case.json` (first ingest only; default: login name) |
 | `--no-verify` | Skip hashing a file or image input a second time after acquisition (saves time on large images; the second hash proves the input was not changed) |
 
-`recover --case DIR`
+`recover --case NAME|DIR`
 
 | Option | Meaning |
 |---|---|
@@ -76,27 +81,29 @@ Then open `C:\cases\case01\report.md`.
 Exit code 1 means at least one item failed; the reason is printed and stored in `recovered/<id>.json`.
 A failed hash check ("evidence changed since ingest") stops recovery of that item.
 
-`report --case DIR`: no options.
+`report --case NAME|DIR`: no other options.
 
 ## 3. Worked example
 
 A suspect's Windows PC that ran llama-server. Evidence: the mounted forensic copy of the user's
-profile, a RAM capture and a disk image. The case folder is on a different drive from the evidence.
+profile, a RAM capture and a disk image. Suppose two cases already exist, so this one becomes `case03`
+in `TokenTrail\case\` (on a different drive from the evidence).
 
 ### 3.1 Ingest, then pick the model
 
-One `ingest` per evidence source, all into the same case:
+One `ingest` per evidence source. The first opens the case; the rest name it:
 
 ```powershell
-# I01: walk the profile folder (slot/session files, chat DBs, LM Studio JSON, GGUF models)
-python -m tokentrail ingest F:\mounted\Users\bob\AppData --case C:\cases\2026-017 --examiner "Daniel Lai"
+# I01: opens a new case and walks the profile folder (slot/session files, chat DBs, LM Studio JSON, GGUF models)
+python -m tokentrail ingest F:\mounted\Users\bob\AppData --examiner "Daniel Lai"
+#      -> prints "case: case03  (...\TokenTrail\case\case03)"
 
 # I02: carve slots out of the RAM capture into ingest\I02\carved\
-python -m tokentrail ingest E:\evidence\mem.raw --case C:\cases\2026-017
+python -m tokentrail ingest E:\evidence\mem.raw --case case03
 
 # I03: carve the disk image, which also finds deleted slots left in unallocated space;
 #      --no-verify skips the second full hash of a very large image
-python -m tokentrail ingest E:\evidence\disk.dd --case C:\cases\2026-017 --no-verify
+python -m tokentrail ingest E:\evidence\disk.dd --case case03 --no-verify
 ```
 
 Each run prints what it found and writes `ingest\INN\manifest.json`; copy the SHA-256 values into
@@ -109,7 +116,7 @@ the case notes. Then check which model the evidence needs:
 ### 3.2 Recover
 
 ```powershell
-python -m tokentrail recover --case C:\cases\2026-017 --model D:\models\qwen3-4b.gguf
+python -m tokentrail recover --case case03 --model D:\models\qwen3-4b.gguf
 ```
 
 One line per slot:
@@ -124,10 +131,10 @@ Follow-ups on single items:
 
 ```powershell
 # settle E2's ambiguous cells with the stored ids
-python -m tokentrail recover --case C:\cases\2026-017 --model D:\models\qwen3-4b.gguf --item I02-carve-00003 --method e2 --use-stored
+python -m tokentrail recover --case case03 --model D:\models\qwen3-4b.gguf --item I02-carve-00003 --method e2 --use-stored
 
 # E2 on a slot that also has stored ids, to compare with its E1 transcript
-python -m tokentrail recover --case C:\cases\2026-017 --model D:\models\qwen3-4b.gguf --item I01-fs-00000 --method e2
+python -m tokentrail recover --case case03 --model D:\models\qwen3-4b.gguf --item I01-fs-00000 --method e2
 ```
 
 A re-run overwrites `recovered\<id>.json` for that item; the action log keeps every run. Review
@@ -137,17 +144,17 @@ E2 verdicts.
 ### 3.3 Report
 
 ```powershell
-python -m tokentrail report --case C:\cases\2026-017
+python -m tokentrail report --case case03
 ```
 
-Open `C:\cases\2026-017\report.md` (`report.json` holds the same content). Ingest, recover and report
+Open `TokenTrail\case\case03\report.md` (`report.json` holds the same content). Ingest, recover and report
 can be repeated at any time: new evidence becomes I04, and the next report shows the action log as
 intact, or "BROKEN at line N" if it was edited.
 
 ## 4. What the case folder contains
 
 ```
-case01/
+TokenTrail/case/case01/
   case.json                  case id, examiner, created time, tool version
   actions.jsonl              action log, hash-chained
   ingest/I01/manifest.json   chain-of-custody manifest of one ingest
