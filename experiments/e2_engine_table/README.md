@@ -14,7 +14,7 @@ How [`recovery/`](../../recovery/README.md) was measured on the PoC files and on
 | mixed (cluster + 6,000 random), q8_0 | 8,172 | 5,975 | 192 | 2,005 | 0 | 0 | 8,172 |
 
 - PoC transcripts equal E1 byte for byte, with all 80 canaries. Rescored after PR #5 (Role-D's `split_chatml` change): unchanged.
-- On the cluster files the PoC's own E2 got 9 (F16) and 7 (q8_0) cells right, flagging none (`experiments/vocab_collision/results/results.json`, `real_engine.poc_e2_correct`).
+- On the cluster files the PoC's own E2 got 9 (F16) and 7 (q8_0) cells right, flagging none ([`vocab_collision`](../vocab_collision/README.md)).
 - The cluster is the 2,172 tokens that `experiments/vocab_collision/collision_test.py` found failing (`cluster_tokens.txt`). The mixed files add 6,000 random tokens, so they add noise samples, not new hard tokens.
 
 | slot file (deleted after scoring) | SHA-256 | largest cell-to-own-row error |
@@ -37,10 +37,10 @@ python -m experiments.e2_engine_table.score --poc <poc dir> --slots <dir>
 
 ## Proposed `poc/README.md` wording (not applied)
 
-Sources are keys in `experiments/vocab_collision/results/results.json`.
+Sources are in [`experiments/vocab_collision/README.md`](../vocab_collision/README.md).
 
 - **Line 29**, add: "These figures are for the observed cells, not the whole vocabulary."
-- **Line 30**, add: "Not a vocabulary-wide bound: in simulation 1,902 of the 151,669 non-[PAD] tokens get the wrong row on F16." (`sweep.non_pad_entries`, `sweep.simulated_v_nn_recovered`)
-- **Line 32**, add: "Not proof of a token: on the cluster files, the PoC's mostly wrong picks have a median K error of 0.17% (F16) and 0.32% (q8_0)." (`real_engine.k_err_median_of_chosen_token`)
-- **Line 139**, end with: "...a nearest-neighbour margin of ≥15x on the observed cells."
-- **Line 164:** "Tokens with identical embeddings (1,930 in this model, 8 groups) are indistinguishable from KV and can only be resolved from stored `tokens[]`." (`sweep.exact_duplicate_tokens`, `sweep.exact_duplicate_groups`)
+- **Line 30**, add: "Not a vocabulary-wide bound: in simulation 1,902 of the 151,669 non-[PAD] tokens get the wrong row on F16."
+- **Line 32**, add: "Not proof of a token: on the cluster files, the PoC's mostly wrong picks have a median K error of 0.17% (F16) and 0.32% (q8_0)."
+- **Line 153**, end with: "...a nearest-neighbour margin of ≥15x on the observed cells."
+- **Line 178:** "Tokens with identical embeddings (1,930 in this model, 8 groups) are indistinguishable from KV and can only be resolved from stored `tokens[]`."
