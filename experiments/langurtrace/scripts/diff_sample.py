@@ -5,7 +5,7 @@ import datetime
 import enum
 import os
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import openpyxl
 
@@ -40,21 +40,29 @@ def name_time(path):
 
 
 def pair(pa, pb, shift):
-    """Pair authors' and our files sharing a key; return (pairs, unpaired ours, unpaired theirs)."""
+    """Pair authors' and our files sharing a key; return (pairs, unpaired authors', unpaired ours).
+
+    Several files under one key pair by the shifted minute in their names, and only when that
+    minute picks exactly one file on each side; the rest stay unpaired rather than guessed.
+    """
     if len(pa) == 1 and len(pb) == 1:
         return [(pa[0], pb[0])], [], []
-    ours = {}
+    theirs = Counter(name_time(x) for x in pa)
+    ours = defaultdict(list)
     for y in pb:
         t = name_time(y)
-        ours[t + shift if t else None] = y
+        if t:
+            ours[t + shift].append(y)
     pairs, rest_a = [], []
     for x in pa:
-        y = ours.pop(name_time(x), None)
-        if y:
-            pairs.append((x, y))
+        t = name_time(x)
+        match = ours.get(t, []) if t else []
+        if theirs[t] == 1 and len(match) == 1:
+            pairs.append((x, match[0]))
         else:
             rest_a.append(x)
-    return pairs, rest_a, list(ours.values())
+    paired = {y for _, y in pairs}
+    return pairs, rest_a, [y for y in pb if y not in paired]
 
 
 def parse_dt(token):
