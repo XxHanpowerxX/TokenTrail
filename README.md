@@ -13,7 +13,7 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 | Part | State |
 |---|---|
 | Proof of concept: llama.cpp slot files, Qwen3-4B, recovery from token IDs (E1) and from layer-0 KV alone (E2) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
-| TokenTrail tool (ingest, carve, recover, report) | In progress |
+| TokenTrail tool (ingest, carve, recover, report) | First version: `python -m tokentrail`, see [`docs/tool-instructions.md`](docs/tool-instructions.md) |
 
 ## Repository layout
 
@@ -24,7 +24,9 @@ poc/                 proof of concept (frozen reference)
   runs/<config>/     acquisition manifests (SHA-256), ground truth, server logs
   results/           scores and recovered transcripts
   reproduce.ps1      end-to-end reproduction on Windows
+tokentrail/          the examiner tool (python -m tokentrail ingest|recover|report)
 recovery/            E2 with a verdict per KV cell (python -m recovery); used by the tool
+docs/                tool instructions
 tests/               unit tests (python -m unittest discover -s tests -t .)
 experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
