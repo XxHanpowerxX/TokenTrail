@@ -237,7 +237,7 @@ file the item's SHA-256 covers the file; for a carved session it covers the head
 to cut it at its exact end (`exact_length: true`); a slot whose KV cache is cut or overwritten keeps the
 bytes up to the next signature so E2 can use its complete cells.
 
-## 5. Good practice
+## 6. Good practice
 
 - Work on a forensic copy or behind a write blocker. The tool only opens evidence for reading, but the
   operating system may still update access times on a live file system.
@@ -246,7 +246,7 @@ bytes up to the next signature so E2 can use its complete cells.
 - Keep the model file with the case notes: its SHA-256 is recorded in every recovery result.
 - Generate the report again after every recovery; it records the activity-log status at that time.
 
-## 6. Current limits
+## 7. Current limits
 
 - E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793 (its table can be built
   for Q2_K-Q6_K and Q8_0 weights). Its thresholds are per model; see `recovery/README.md`.
