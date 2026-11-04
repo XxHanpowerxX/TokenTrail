@@ -78,7 +78,73 @@ A failed hash check ("evidence changed since ingest") stops recovery of that ite
 
 `report --case DIR`: no options.
 
-## 3. What the case folder contains
+## 3. Worked example
+
+A suspect's Windows PC that ran llama-server. Evidence: the mounted forensic copy of the user's
+profile, a RAM capture and a disk image. The case folder is on a different drive from the evidence.
+
+### 3.1 Ingest, then pick the model
+
+One `ingest` per evidence source, all into the same case:
+
+```powershell
+# I01: walk the profile folder (slot/session files, chat DBs, LM Studio JSON, GGUF models)
+python -m tokentrail ingest F:\mounted\Users\bob\AppData --case C:\cases\2026-017 --examiner "Daniel Lai"
+
+# I02: carve slots out of the RAM capture into ingest\I02\carved\
+python -m tokentrail ingest E:\evidence\mem.raw --case C:\cases\2026-017
+
+# I03: carve the disk image, which also finds deleted slots left in unallocated space;
+#      --no-verify skips the second full hash of a very large image
+python -m tokentrail ingest E:\evidence\disk.dd --case C:\cases\2026-017 --no-verify
+```
+
+Each run prints what it found and writes `ingest\INN\manifest.json`; copy the SHA-256 values into
+the case notes. Then check which model the evidence needs:
+
+- Ingest found exactly one GGUF: `recover` uses it, `--model` can be left out.
+- It found several, or none (Ollama keeps models as blobs elsewhere): pass `--model`. A wrong model
+  shows up in E1 as "token ids outside the model vocabulary: wrong model?".
+
+### 3.2 Recover
+
+```powershell
+python -m tokentrail recover --case C:\cases\2026-017 --model D:\models\qwen3-4b.gguf
+```
+
+One line per slot:
+
+```
+I01-fs-00000     ok      e1      token ids stored: verbatim transcript
+I02-carve-00003  ok      e2      ids missing: rebuilt from the KV cache, open cells marked
+I03-carve-00001  failed  RuntimeError: hash check failed (...); evidence changed since ingest
+```
+
+Follow-ups on single items:
+
+```powershell
+# settle E2's ambiguous cells with the stored ids
+python -m tokentrail recover --case C:\cases\2026-017 --model D:\models\qwen3-4b.gguf --item I02-carve-00003 --method e2 --use-stored
+
+# E2 on a slot that also has stored ids, to compare with its E1 transcript
+python -m tokentrail recover --case C:\cases\2026-017 --model D:\models\qwen3-4b.gguf --item I01-fs-00000 --method e2
+```
+
+A re-run overwrites `recovered\<id>.json` for that item; the action log keeps every run. Review
+`recovered\*.txt` for the transcripts and `recovered\*.json` for method, model hash, hash check and
+E2 verdicts.
+
+### 3.3 Report
+
+```powershell
+python -m tokentrail report --case C:\cases\2026-017
+```
+
+Open `C:\cases\2026-017\report.md` (`report.json` holds the same content). Ingest, recover and report
+can be repeated at any time: new evidence becomes I04, and the next report shows the action log as
+intact, or "BROKEN at line N" if it was edited.
+
+## 4. What the case folder contains
 
 ```
 case01/
@@ -100,7 +166,7 @@ Manifest fields per item: `id`, `kind`, `discovered_via`, `source`, `size`, `sha
 header and token block (the KV extent is not recorded in the header, so the carved region runs to the
 next signature hit or end of image).
 
-## 4. Reading a transcript
+## 5. Reading a transcript
 
 ```
 --- SYSTEM  (tokens 0..5)
@@ -117,14 +183,14 @@ transcript, cells the weights cannot pin to one token appear as
 `⟦AMBIGUOUS pos N: a|b|c +k more⟧` or `⟦DUPLICATE pos N: 1 of k tokens, group g⟧`; see
 [`recovery/README.md`](../recovery/README.md) for the rules.
 
-## 5. Good practice
+## 6. Good practice
 
 - Work on a forensic copy or behind a write blocker. The tool only opens files for reading, but the
   operating system may still update access times on a live file system.
 - Keep the model file with the case notes: its SHA-256 is recorded in every recovery result.
 - Re-run `report` after every `recover`; the report records the action-log chain status at that time.
 
-## 6. Current limits
+## 7. Current limits
 
 - E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793. Other Qwen3 models work
   for E1; E2 refuses weights it was not built for.
