@@ -12,7 +12,9 @@ Purpose: can LangurTrace, the tool the proposal cites, be obtained, run and fair
   [Kroll KAPE page](https://www.kroll.com/en/services/cyber/reactive-services/kroll-artifact-parser-and-extractor-kape)
   and personal acceptance of its [EULA](https://www.kroll.com/en/end-user-license-agreement) (not downloaded).
   Do not run `LangurTrace.exe`; commit `3ed4648` is the reference.
-- The repo has no licence file, so its terms are unresolved. Nothing from it is committed here.
+- The paper releases it as an "open-source tool" (abstract, contributions and tool section), but the repo has no
+  LICENSE file, so no terms for modifying or redistributing the code are stated. We run and cite it and commit
+  none of its code (`third_party/` is git-ignored).
 
 ## Source and hashes
 
@@ -23,6 +25,7 @@ Purpose: can LangurTrace, the tool the proposal cites, be obtained, run and fair
 | Paper PDF, copy in [k0w4lzk1/LangurTrace-Implementation](https://github.com/k0w4lzk1/LangurTrace-Implementation) `933dd03` | SHA-256 `cfcbb1880910d532c8eeba8982e7576921fc0bb70bb508fb13f89a1aac04b4b8` |
 
 Paper: S. Jeong, S. Lee, J. Park, FSI: Digital Investigation 54 (2025) 301987, [DOI 10.1016/j.fsidi.2025.301987](https://doi.org/10.1016/j.fsidi.2025.301987).
+The paper is open access under CC BY-NC-ND 4.0: reuse its figures or tables only with credit, unmodified and non-commercially.
 Tested by the authors: Ollama 0.6.5, Chatbox 1.11.8, LM Studio 0.3.14, Msty 1.8.5, Jan 0.5.16, GPT4All 3.10.0.
 
 ## Install, run and compare
@@ -86,6 +89,7 @@ Paths are under `src/` at commit `3ed4648`.
 ## Open team decisions
 
 - Report a per-scenario coverage matrix (including a disk-only case and one that suits LangurTrace) instead of one ranking.
-- Licence: run it privately with citation, or ask the authors first.
+- Licence: running and citing it is covered by the paper's open-source release. Ask the authors for a licence only
+  if we want to publish their code or a modified copy.
 - An authentic KAPE run is not recommended. If wanted, a member must fill in Kroll's form and accept the EULA personally.
 - Check whether current LM Studio still writes the 0.3.14 format before building the test corpus.
