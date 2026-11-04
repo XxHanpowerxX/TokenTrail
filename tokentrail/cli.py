@@ -1,4 +1,4 @@
-"""Command line: python -m tokentrail {ingest,recover,report} --case DIR ...
+"""Command line: python -m tokentrail {ingest,recover,report} [--case NAME|DIR] ...
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
 recover  E1 transcript from the stored token ids; E2 (layer-0 V) where the ids are missing
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from tokentrail import VERSION, tokens
-from tokentrail.case import Case, inside, utc_now, write_json
+from tokentrail.case import Case, inside, resolve, utc_now, write_json
 
 SLOT_KINDS = ("llama_slot", "llama_session")
 REPO = Path(__file__).resolve().parent.parent
@@ -39,7 +39,7 @@ def cmd_ingest(a) -> int:
     """Acquire one input into the case: hash, classify, carve, extract token history."""
     from tokentrail import acquire
 
-    src, case = Path(a.input).resolve(), Case(a.case)
+    src, case = Path(a.input).resolve(), Case(resolve(a.case))
     if not src.exists():
         raise SystemExit(f"input not found: {src}")
     if inside(case.root, src) or (src.is_file() and inside(src, case.root)):
@@ -75,7 +75,8 @@ def cmd_ingest(a) -> int:
                   for it in man["items"]],
     })
     acquire._print_summary(man)
-    print(f"\nmanifest: {d / 'manifest.json'}")
+    print(f"\ncase: {case.root.name}  ({case.root})")
+    print(f"manifest: {d / 'manifest.json'}")
     return 0
 
 
@@ -109,7 +110,7 @@ def _pick_model(case: Case, model: str | None) -> str:
 
 def cmd_recover(a) -> int:
     """Recover a transcript for each slot item: E1 from token ids, else E2 from layer-0 V."""
-    case = Case(a.case)
+    case = Case(resolve(a.case))
     case.require()
     items = [it for it in case.items() if it["kind"] in SLOT_KINDS and (not a.item or it["id"] in a.item)]
     if not items:
@@ -262,7 +263,7 @@ def render_md(rep: dict) -> str:
 
 def cmd_report(a) -> int:
     """Write report.md and report.json into the case."""
-    case = Case(a.case)
+    case = Case(resolve(a.case))
     case.require()
     rep = build_report(case)
     write_json(case.root / "report.json", rep)
@@ -282,7 +283,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("ingest", help="hash and record a file, folder or image; carve slots")
     p.add_argument("input", help="session/slot file, folder, or raw disk/memory image")
-    p.add_argument("--case", required=True, help="case folder (created on first ingest)")
+    p.add_argument("--case", help="case name (case01, under TokenTrail/case/) or folder path; "
+                   "default: a new caseNN")
     p.add_argument("--image", action="store_true", help="carve a single file even if it is itself a slot")
     p.add_argument("--examiner", help="examiner name for case.json (default: login name)")
     p.add_argument("--no-verify", dest="verify", action="store_false",
@@ -290,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_ingest)
 
     p = sub.add_parser("recover", help="E1 from token ids, E2 where they are missing")
-    p.add_argument("--case", required=True)
+    p.add_argument("--case", required=True, help="case name (case01) or folder path")
     p.add_argument("--model", help="matching GGUF (default: the one GGUF found by ingest)")
     p.add_argument("--item", action="append", help="item id to recover (repeatable; default all slots)")
     p.add_argument("--method", choices=["auto", "e1", "e2"], default="auto",
@@ -300,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_recover)
 
     p = sub.add_parser("report", help="write report.md and report.json")
-    p.add_argument("--case", required=True)
+    p.add_argument("--case", required=True, help="case name (case01) or folder path")
     p.set_defaults(func=cmd_report)
 
     a = ap.parse_args(argv)

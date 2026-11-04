@@ -27,6 +27,7 @@ poc/                 proof of concept (frozen reference)
 tokentrail/          the examiner tool (python -m tokentrail ingest|recover|report)
 recovery/            E2 with a verdict per KV cell (python -m recovery); used by the tool
 docs/                tool instructions
+case/                examiner cases written by the tool (git-ignored)
 tests/               unit tests (python -m unittest discover -s tests -t .)
 experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
