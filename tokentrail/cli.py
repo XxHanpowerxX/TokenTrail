@@ -1,12 +1,14 @@
-"""Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
+"""Command line: python -m tokentrail {ingest,recover,report} --case DIR ...
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
-recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared
-report   examiner report: <case>/<case id>.html
+recover  E1 transcript from the stored token ids; E2 (layer-0 V) where the ids are missing
+report   examiner report (Markdown + JSON) with evidence, timeline, transcripts and the action log
 """
 
 import argparse
+import datetime as _dt
 import hashlib
+import json
 import os
 import sys
 from pathlib import Path
