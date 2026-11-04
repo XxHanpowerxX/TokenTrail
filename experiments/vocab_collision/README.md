@@ -16,7 +16,7 @@ The PoC recovered every token in 16 slot files. This test asks whether layer-0 V
 - **1,930 tokens have byte-identical embeddings**, in 8 groups, so no layer can separate them. Only the stored `tokens[]` list (E1) can.
 - **Failures are silent.** The K error of the PoC's wrong pick looks normal (median 0.17% F16, 0.32% q8_0).
 - **236 failing tokens can come from real text** (the real tokenizer emits them), mostly compatibility forms. 1,643 of the 1,898 failing normal tokens cannot be produced under an approximation of the qwen2 split regex, with 0 contradictions against the real tokenizer.
-- `<|im_start|>`, `<|im_end|>`, `<|endoftext|>` and the user-defined tokens are all safe: no user-defined token fails, and their smallest margin is 13.3 (q8_0; 13.6 on F16).
+- `<|im_start|>`, `<|im_end|>`, `<|endoftext|>` and the user-defined tokens are all safe: no user-defined token fails, and their smallest margin is 13.4 (q8_0; 13.6 on F16).
 - The 3,998 other tokens ([`sample_tokens.txt`](sample_tokens.txt)) are the 157 with a simulated margin below 5 plus 3,841 random ones. Which group the 3 errors fell in was not recorded.
 
 ## Method
