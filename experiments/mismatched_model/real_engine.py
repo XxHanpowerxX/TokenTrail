@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import traceback
 from collections import Counter
 
 import numpy as np
@@ -112,6 +113,10 @@ def score_slots(*, slot_dir, conversations, delete, **score_args):
         try:
             hashes[conv["id"]] = sha256_file(path)
             cells.append(score(path, **score_args))
+        except BaseException as error:
+            # the parser's frame keeps its mmap of the slot open, and Windows cannot delete it
+            traceback.clear_frames(error.__traceback__)
+            raise
         finally:
             if delete and os.path.exists(path):  # a missing slot must not hide the first error
                 os.remove(path)
