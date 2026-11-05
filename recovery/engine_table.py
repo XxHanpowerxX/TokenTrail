@@ -7,10 +7,13 @@ import numpy as np
 from tt_common import Model, sha256_file, unrotate
 
 QK_K, QK8_0 = 256, 32
+K_QUANTS = ("Q2_K", "Q3_K", "Q4_K", "Q5_K", "Q6_K")  # vec_dot_type Q8_K in ggml-cpu
 
 
 def load(m: Model, cache: str) -> "EngineTables":
     """Load the V table from cache, building it on first use."""
+    # The exact file only: experiments/mismatched_model measured near matches on a few files,
+    # which is evidence, not grounds to accept a different file here.
     sha = sha256_file(m.path)
     if os.path.exists(cache):
         z = np.load(cache)
@@ -66,7 +69,7 @@ def build(m: Model, chunk: int = 8192) -> np.ndarray:
     Q8_0 for Q8_0.
     """
     w_type = m.tensors["blk.0.attn_v.weight"].tensor_type.name
-    if w_type in ("Q4_K", "Q5_K", "Q6_K"):
+    if w_type in K_QUANTS:
         q_act = q8k
     elif w_type == "Q8_0":
         q_act = q8_0
