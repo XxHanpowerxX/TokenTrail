@@ -4,9 +4,9 @@ The examiner holds one GGUF file of the model; the suspect may have run a differ
 
 ## Result
 
-**A near match is usable and, on everything tested, safe.** Fingerprinting must identify the model release (same source weights and vocabulary), not the exact file or the quant.
+**For the files tested, a near match is usable and safe.** For these files, identifying the model release (same source weights and vocabulary) was enough; the exact file and the quant were not needed. This rests on two distinct layer-0 inputs (the unsloth Q8_0 and Q6_K; the Q4_K_M shares the Q6_K's bytes) from one publisher, so it is evidence, not a rule. `recovery` still requires the examiner's exact file (SHA-256).
 
-- **0 confident-wrong cells** from E2 v2, in the simulation (whole vocabulary, 3 suspect files, F16 and q8_0) and in the real engine (24 suspect slot files and the 8 PoC slots).
+- **0 confident-wrong cells** from E2 v2, in the simulation (whole vocabulary, 2 distinct suspect inputs, F16 and q8_0) and in the real engine (24 suspect slot files and the 8 PoC slots).
 - **Real engine:** every cell of every suspect slot is confident and correct with E2 v2, and correct with PoC E2.
 - **Whole vocabulary, the cost is a few hundred tokens.** A mismatched file leaves 1,954-1,986 tokens open (ambiguous or duplicate), against 1,678 (F16) and 1,866 (q8_0) for the exact file. The true token is always among the candidates.
 - **Outside the near-duplicate cluster**, PoC V-NN still recovers every token. E2 v2 abstains on 38 of them (Q8_0 file) or 6 (Q6_K file), all ambiguous, none wrong.
@@ -43,7 +43,7 @@ Gap is the distance of the suspect's stored V from the examiner's engine row for
 - The true token is among E2 v2's candidates for every open token.
 
 - **The exact-file control reproduces earlier results:** PoC V-NN gives 149,767 (F16) and 149,762 (q8_0), as in [`vocab_collision`](../vocab_collision/README.md).
-- **Duplicates become ambiguous.** The 1,672 duplicate tokens share 8 rows of the examiner table. On a mismatched file their V sits about 2% from that row, and a nearby single-token row is as close (median margin 1.0), so they count as ambiguous rather than duplicate. Either way they get no token. (Scratch check on the Q6_K file, F16.)
+- **Duplicates become ambiguous.** On a mismatched file no token is a duplicate (the exact file has 1,672); they are counted among the ambiguous instead. Either way they get no token.
 - The unsloth Q4_K_M row equals the unsloth Q6_K row: its inputs are byte-identical, so it was not recomputed.
 
 ## Real engine: PoC conversations (4 files per row)
@@ -66,11 +66,6 @@ Truth is the slot's stored `tokens[]` (E1). The control row is the PoC's own slo
 - Two runs gave byte-identical suspect slot files.
 
 - **The new Q8_0 arithmetic is right.** Stored V matches the suspect's own simulated V to within the noise floors (largest error per row, column "own-model error").
-- On a separate 1,500-token raw prompt (Q8_0 file, F16 cache), the per-row error of each activation model against the stored V was:
-  - Q8_0(h): median 4.5e-7, maximum 6.4e-5, 441 rows exact;
-  - Q8_K(h): median 1.3%;
-  - no quantisation: median 0.69%.
-  (Slot `4277d93c…`, scratch check, not in `results.json`.)
 - The SHA-256 of every slot file is in [`results/results.json`](results/results.json). The suspect slots were deleted after scoring; the PoC slots are kept as evidence.
 
 ## Method
@@ -81,11 +76,11 @@ Truth is the slot's stored `tokens[]` (E1). The control row is the PoC's own slo
    - (a) the PoC table (`work/qwen3-4b_l0_tables.npz`), un-rotated, by V nearest neighbour, using `vocab_collision.collision_test.sweep`;
    - (b) the examiner's engine table, with E2 v2's verdicts (`recovery.verdicts`, floors 1e-4 and 2e-3, cutoff 2).
 4. **Real engine:** for each suspect file and cache, llama-server b11793 ran the 4 PoC conversations with the PoC's settings (`-c 4096 --jinja --seed 42`, temperature 0, `enable_thinking` false, 300 tokens per reply; F16 `-fa off`, q8_0 `-fa on -ctk q8_0 -ctv q8_0`). The system prompt also gets `/no_think`, as `poc/src/run_conversations.py --thinking off` now does; the control's PoC runs predate that option and did not add it. Each slot was then scored with PoC E2 (with its K re-rank) and E2 v2, against the examiner's tables. 16 threads.
-5. **Independent recheck:** separate nearest-neighbour code (scratch, not committed) agreed with every `recovery.verdicts` status on all ambiguous tokens plus 4,000 random confident ones (Q8_0 and Q6_K files, F16), and found 0 confident-wrong.
 
 ## Limits
 
-- Three suspect files, all quantised by one publisher from the same release. A heavier quant (Q2_K, Q3_K), a fine-tune, or a re-converted tokenizer could widen the gap; the largest gap tested is 4.4%.
+- Three suspect files but two distinct layer-0 inputs, all quantised by one publisher from the same release. The margin falls from about 7,659 (exact file) to 25 at a 3% gap; where it reaches the cutoff of 2 is not measured. A heavier quant (Q2_K, Q3_K), an imatrix quant, a fine-tune or a re-converted tokenizer could widen the gap; the largest gap tested is 4.4%.
+- **Do not relax `recovery.engine_table.load`'s exact SHA-256 check on the strength of this test.**
 - The vocabulary must be identical, and the scripts stop otherwise. A file with a different vocabulary or token order needs a fresh table.
 - Safety rests on the margin cutoff of 2, not on the noise floors: under a mismatch the best distance (≥1.7%) always exceeds the floor. Confident cells keep a median margin of 25-45, but this is measured headroom, not a proof.
 - Only layer 0 and only V. PoC E2's K re-rank used the examiner's K table, whose `attn_k` differs from every suspect's. It still picked correctly here.

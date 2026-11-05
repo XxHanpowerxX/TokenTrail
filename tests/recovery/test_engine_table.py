@@ -7,6 +7,8 @@ import numpy as np
 
 from recovery.engine_table import build, q8_0, q8k, rms_norm_engine
 
+# Exact float comparisons on purpose: the table must match ggml's arithmetic bit for bit.
+
 
 class Q8_0(unittest.TestCase):
     def test_rounds_half_to_even_and_keeps_the_scale_in_f16(self):
@@ -57,11 +59,13 @@ class Build(unittest.TestCase):
         self.assertFalse(np.array_equal(table, model.expected(q8k)))
 
     def test_quantises_to_q8_k_whatever_the_embedding_type_when_v_weights_are_k_quants(self):
-        model = FakeModel("F16", "Q6_K")
+        for v_type in ("Q2_K", "Q3_K", "Q4_K", "Q5_K", "Q6_K"):  # ggml-cpu.c type_traits_cpu
+            with self.subTest(v_type):
+                model = FakeModel("F16", v_type)
 
-        table = build(model, chunk=3)
+                table = build(model, chunk=3)
 
-        np.testing.assert_array_equal(table, model.expected(q8k))
+                np.testing.assert_array_equal(table, model.expected(q8k))
 
     def test_refuses_v_weights_without_a_known_activation_quantiser(self):
         with self.assertRaisesRegex(ValueError, "F16"):
