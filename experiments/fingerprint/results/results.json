@@ -1,0 +1,619 @@
+{
+ "fingerprint": {
+  "models": [
+   "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+   "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+   "Qwen3-4B-Thinking-2507-Q2_K.gguf",
+   "Qwen3-4B-Thinking-2507-Q4_K_M.gguf",
+   "Qwen3-4B-Thinking-2507-Q6_K.gguf",
+   "Qwen3-4B-Thinking-2507-Q8_0.gguf",
+   "qwen3-4b.gguf"
+  ],
+  "tokens": {
+   "by_relation": {
+    "file that made the slot, F16": {
+     "labels": {
+      "exact_file": 24
+     },
+     "v_gap_p50": [
+      0.0,
+      1.81e-06
+     ],
+     "k_gap_p50": [
+      3.51e-09,
+      1.3e-07
+     ],
+     "kv_gap_max": 0.000448
+    },
+    "file that made the slot, Q8_0 + Hadamard 64": {
+     "labels": {
+      "exact_file": 14
+     },
+     "v_gap_p50": [
+      0.0,
+      0.0
+     ],
+     "k_gap_p50": [
+      0.0,
+      0.0
+     ],
+     "kv_gap_max": 0.00109
+    },
+    "other family (Llama 3.2 3B), F16": {
+     "labels": {
+      "no_match": 24
+     },
+     "reasons": [
+      "28 layers, slot has 36; vocabulary 128256, slot has token 151667",
+      "28 layers, slot has 36; vocabulary 128256, slot has token 151668"
+     ]
+    },
+    "other family (Llama 3.2 3B), Q8_0 + Hadamard 64": {
+     "labels": {
+      "no_match": 14
+     },
+     "reasons": [
+      "28 layers, slot has 36; vocabulary 128256, slot has token 151667",
+      "28 layers, slot has 36; vocabulary 128256, slot has token 151668"
+     ]
+    },
+    "other file of the same model, F16": {
+     "labels": {
+      "same_model": 88
+     },
+     "v_gap_p50": [
+      0.0162,
+      0.0699
+     ],
+     "k_gap_p50": [
+      0.00386,
+      0.0442
+     ],
+     "kv_gap_max": 0.105
+    },
+    "other file of the same model, Q8_0 + Hadamard 64": {
+     "labels": {
+      "same_model": 48
+     },
+     "v_gap_p50": [
+      0.0178,
+      0.07
+     ],
+     "k_gap_p50": [
+      0.0051,
+      0.0439
+     ],
+     "kv_gap_max": 0.125
+    },
+    "same layer-0 V, other attn_k (unsloth Q4_K_M and Q6_K), F16": {
+     "labels": {
+      "same_model": 8
+     },
+     "v_gap_p50": [
+      5.61e-07,
+      1.81e-06
+     ],
+     "k_gap_p50": [
+      0.0103,
+      0.011
+     ],
+     "kv_gap_max": 0.0353
+    },
+    "same layer-0 V, other attn_k (unsloth Q4_K_M and Q6_K), Q8_0 + Hadamard 64": {
+     "labels": {
+      "same_model": 8
+     },
+     "v_gap_p50": [
+      0.0,
+      0.0
+     ],
+     "k_gap_p50": [
+      0.0111,
+      0.0118
+     ],
+     "kv_gap_max": 0.0368
+    },
+    "sibling fine-tune (Qwen3-4B-Instruct-2507), F16": {
+     "labels": {
+      "no_match": 24
+     },
+     "v_gap_p50": [
+      0.127,
+      0.153
+     ],
+     "k_gap_p50": [
+      0.0259,
+      0.0474
+     ],
+     "kv_gap_max": 0.347
+    },
+    "sibling fine-tune (Qwen3-4B-Instruct-2507), Q8_0 + Hadamard 64": {
+     "labels": {
+      "no_match": 14
+     },
+     "v_gap_p50": [
+      0.128,
+      0.152
+     ],
+     "k_gap_p50": [
+      0.0262,
+      0.0478
+     ],
+     "kv_gap_max": 0.351
+    }
+   },
+   "slot_sets": {
+    "PoC fa_off_c16384": {
+     "slots": 4,
+     "cells_compared": 2922,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "PoC fa_off_c4096": {
+     "slots": 4,
+     "cells_compared": 2922,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "PoC fa_on_c4096": {
+     "slots": 4,
+     "cells_compared": 3472,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "PoC fa_on_c4096_q8_0": {
+     "slots": 4,
+     "cells_compared": 3451,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q8_0.gguf f16": {
+     "slots": 3,
+     "cells_compared": 1478,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q8_0.gguf exact_file": 3
+     },
+     "maker_absent": {
+      "refused": 3
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 3
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q8_0.gguf q8_0": {
+     "slots": 1,
+     "cells_compared": 530,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q8_0.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q6_K.gguf f16": {
+     "slots": 4,
+     "cells_compared": 1917,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q6_K.gguf q8_0": {
+     "slots": 4,
+     "cells_compared": 1898,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q4_K_M.gguf f16": {
+     "slots": 4,
+     "cells_compared": 1898,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q4_K_M.gguf q8_0": {
+     "slots": 4,
+     "cells_compared": 1898,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf exact_file": 4
+     },
+     "maker_absent": {
+      "refused": 4
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf same_model": 4
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q2_K.gguf f16": {
+     "slots": 1,
+     "cells_compared": 530,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q2_K.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q2_K.gguf q8_0": {
+     "slots": 1,
+     "cells_compared": 567,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q2_K.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    }
+   }
+  },
+  "kv_only": {
+   "by_relation": {
+    "file that made the slot, F16": {
+     "labels": {
+      "exact_file": 7
+     },
+     "v_gap_p50": [
+      0.0,
+      5.9e-07
+     ],
+     "k_gap_p50": [
+      3.77e-09,
+      7.92e-08
+     ],
+     "kv_gap_max": 0.000244
+    },
+    "file that made the slot, Q8_0 + Hadamard 64": {
+     "labels": {
+      "exact_file": 5
+     },
+     "v_gap_p50": [
+      0.0,
+      0.0
+     ],
+     "k_gap_p50": [
+      0.0,
+      0.0
+     ],
+     "kv_gap_max": 0.00109
+    },
+    "other family (Llama 3.2 3B), F16": {
+     "labels": {
+      "no_match": 7
+     },
+     "reasons": [
+      "28 layers, slot has 36"
+     ]
+    },
+    "other family (Llama 3.2 3B), Q8_0 + Hadamard 64": {
+     "labels": {
+      "no_match": 5
+     },
+     "reasons": [
+      "28 layers, slot has 36"
+     ]
+    },
+    "other file of the same model, F16": {
+     "labels": {
+      "same_model": 26
+     },
+     "v_gap_p50": [
+      0.0164,
+      0.0699
+     ],
+     "k_gap_p50": [
+      0.00392,
+      0.0438
+     ],
+     "kv_gap_max": 0.101
+    },
+    "other file of the same model, Q8_0 + Hadamard 64": {
+     "labels": {
+      "same_model": 18
+     },
+     "v_gap_p50": [
+      0.0181,
+      0.07
+     ],
+     "k_gap_p50": [
+      0.00523,
+      0.0444
+     ],
+     "kv_gap_max": 0.106
+    },
+    "same layer-0 V, other attn_k (unsloth Q4_K_M and Q6_K), F16": {
+     "labels": {
+      "same_model": 2
+     },
+     "v_gap_p50": [
+      5.53e-07,
+      5.61e-07
+     ],
+     "k_gap_p50": [
+      0.0105,
+      0.0105
+     ],
+     "kv_gap_max": 0.0353
+    },
+    "same layer-0 V, other attn_k (unsloth Q4_K_M and Q6_K), Q8_0 + Hadamard 64": {
+     "labels": {
+      "same_model": 2
+     },
+     "v_gap_p50": [
+      0.0,
+      0.0
+     ],
+     "k_gap_p50": [
+      0.0113,
+      0.0113
+     ],
+     "kv_gap_max": 0.0355
+    },
+    "sibling fine-tune (Qwen3-4B-Instruct-2507), F16": {
+     "labels": {
+      "no_match": 7
+     },
+     "v_gap_p50": [
+      0.128,
+      0.149
+     ],
+     "k_gap_p50": [
+      0.0259,
+      0.0474
+     ],
+     "kv_gap_max": 0.298
+    },
+    "sibling fine-tune (Qwen3-4B-Instruct-2507), Q8_0 + Hadamard 64": {
+     "labels": {
+      "no_match": 5
+     },
+     "v_gap_p50": [
+      0.128,
+      0.146
+     ],
+     "k_gap_p50": [
+      0.0262,
+      0.0476
+     ],
+     "kv_gap_max": 0.302
+    }
+   },
+   "slot_sets": {
+    "PoC fa_off_c16384": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "PoC fa_off_c4096": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "PoC fa_on_c4096": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "PoC fa_on_c4096_q8_0": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "qwen3-4b.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q8_0.gguf f16": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q8_0.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q8_0.gguf q8_0": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q8_0.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q6_K.gguf f16": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q6_K.gguf q8_0": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q4_K_M.gguf f16": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q4_K_M.gguf q8_0": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q6_K.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q2_K.gguf f16": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q2_K.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    },
+    "Qwen3-4B-Thinking-2507-Q2_K.gguf q8_0": {
+     "slots": 1,
+     "cells_compared": 512,
+     "selected": {
+      "Qwen3-4B-Thinking-2507-Q2_K.gguf exact_file": 1
+     },
+     "maker_absent": {
+      "refused": 1
+     },
+     "maker_absent_allow_same_model": {
+      "Qwen3-4B-Thinking-2507-Q4_K_M.gguf same_model": 1
+     },
+     "wrong_file_exact": 0
+    }
+   }
+  }
+ }
+}
