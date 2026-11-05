@@ -1,0 +1,19 @@
+# PyInstaller spec for tokentrail.exe (one file, console). Build on Windows: .\build_exe.ps1
+from PyInstaller.utils.hooks import collect_submodules
+
+a = Analysis(
+    ["tokentrail/__main__.py"],
+    pathex=[".", "poc/src"],  # poc/src modules are imported by name (see recovery/__init__.py)
+    hiddenimports=(
+        collect_submodules("tokentrail") + collect_submodules("recovery") + collect_submodules("gguf")
+        + ["e1_transcript", "e2_invert", "parse_state", "tt_common"]
+    ),
+    excludes=["matplotlib", "pandas", "scipy", "IPython", "pytest"],
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz, a.scripts, a.binaries, a.datas,
+    name="tokentrail",
+    console=True,
+    upx=False,
+)

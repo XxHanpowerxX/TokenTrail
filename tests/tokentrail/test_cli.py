@@ -2,7 +2,6 @@
 
 import contextlib
 import io
-import json
 import struct
 import tempfile
 import unittest
@@ -13,7 +12,7 @@ import numpy as np
 from unittest import mock
 
 from tokentrail import case as case_mod
-from tokentrail import extract, tokens
+from tokentrail import extract, menu, report_html, tokens
 from tokentrail.case import Case
 from tokentrail.cli import main
 
@@ -83,7 +82,7 @@ class Pipeline(unittest.TestCase):
         self.tmp.cleanup()
 
     def ingest(self, *extra):
-        code, _ = run("ingest", *extra, "--case", str(self.case), "--examiner", "test")
+        code, _ = run("ingest", *extra, "--case", str(self.case), "--first-name", "Ada", "--last-name", "Lovelace")
         self.assertEqual(code, 0)
 
     def test_ingest_records_hashes_and_unpacks_server_tokens(self):
@@ -106,11 +105,14 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(res["text"].startswith("--- SYSTEM"))
         self.assertEqual(res["turns"][1]["text"], "Hi there")
         self.assertEqual(run("report", "--case", str(self.case))[0], 0)
-        rep = json.loads((self.case / "report.json").read_text(encoding="utf-8"))
-        self.assertTrue(rep["action_log"]["chain_intact"])
         self.assertEqual([x["action"] for x in Case(self.case).actions()],
                          ["case_created", "ingest", "recover", "report"])
-        self.assertIn("Hi there", (self.case / "report.md").read_text(encoding="utf-8"))
+        page = (self.case / "case.html").read_text(encoding="utf-8")
+        for s in ("Ada Lovelace", "Case <b>case</b>", "Fully reconstructed conversations", "Hi there",
+                  "has not been edited", "not changed between acquisition"):
+            self.assertIn(s, page)
+        self.assertEqual(sorted(p.name for p in self.case.iterdir() if p.is_file()),
+                         ["actions.jsonl", "case.html", "case.json"])
 
     def test_changed_evidence_fails_the_hash_check(self):
         self.ingest(str(self.ev))
@@ -150,8 +152,36 @@ class Pipeline(unittest.TestCase):
                 self.assertEqual(run("ingest", str(self.slot))[0], 0)
             self.assertEqual(sorted(p.name for p in cases.iterdir()), ["case01", "case02"])
             self.assertEqual(run("report", "--case", "case02")[0], 0)  # a bare name is under CASES
-            self.assertTrue((cases / "case02" / "report.md").exists())
+            self.assertTrue((cases / "case02" / "case02.html").exists())
             self.assertEqual(Case(cases / "case01").meta()["case_id"], "case01")
+
+    def test_two_saves_of_one_chat_merge_into_one_conversation(self):
+        longer = CONV + [NL, S, 3, NL, 7, E]
+        extract._build_synthetic(self.ev / "c1_later.slot", extract.MAGIC_GGSQ, 4, server_words(longer))
+        self.ingest(str(self.ev))
+        self.assertEqual(run("recover", "--case", str(self.case))[0], 0)
+        convs = report_html.merge(Case(self.case).recovered())
+        self.assertEqual(len(convs), 1)
+        self.assertEqual(len(convs[0]["turns"]), 4)
+        self.assertEqual([len(x) for x in convs[0]["per_turn"]], [2, 2, 2, 1])
+
+    def test_markers_become_readable_highlights(self):
+        out = report_html._text("a ⟦AMBIGUOUS pos 3: Ġbank|Ġbanks +2 more⟧ <b> ⟦DUPLICATE pos 4: 1 of 5 tokens, group 1⟧")
+        self.assertIn("[Ġbank / Ġbanks?]", out)
+        self.assertIn("+2 other possibilities", out)
+        self.assertIn("[unreadable word]", out)
+        self.assertIn("&lt;b&gt;", out)
+
+    def test_menu_ingest_assigns_a_case_number_and_records_the_examiner(self):
+        cases = self.case.parent / "cases"
+        answers = iter(["1", "1", str(self.slot), "Ada", "Lovelace", "", "0"])
+        with mock.patch.object(case_mod, "CASES", cases), mock.patch("builtins.input", lambda _: next(answers)):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(menu.run(), 0)
+        meta = Case(cases / "case01").meta()
+        self.assertEqual((meta["examiner_first_name"], meta["examiner_last_name"]), ("Ada", "Lovelace"))
+        self.assertIn(f"SHA-256:   {extract.sha256_file(self.slot)}", out.getvalue())
 
     def test_case_inside_the_evidence_is_refused(self):
         with self.assertRaises(SystemExit):
