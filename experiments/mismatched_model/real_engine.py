@@ -18,7 +18,9 @@ from experiments.mismatched_model.simulate import (
     RESULTS,
     STORED_FORMS,
     SUSPECTS,
+    add_models,
     examiner,
+    previous,
     suspect,
 )
 from experiments.vocab_collision.collision_test import rel, update_results
@@ -128,6 +130,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_server_args(parser)
     parser.add_argument("--port", type=int, default=8292)
+    add_models(parser)
     cli = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     exe, _, tables = poc_paths(cli)
@@ -135,8 +138,8 @@ def main():
     inverter = Inverter(tables, m_e)
     with open(os.path.join(cli.poc, "data", "conversations.json"), encoding="utf-8") as handle:
         conversations = json.load(handle)
-    out = {}
-    for name in SUSPECTS:
+    out = previous("real_engine", cli.models)
+    for name in cli.models or SUSPECTS:
         control = name == EXAMINER  # scored on the PoC's own slots, which are evidence and kept
         model, _ = suspect(cli.poc, name, m_e)
         own_v = eng_e.V if control else build(model)
