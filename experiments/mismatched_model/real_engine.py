@@ -58,7 +58,7 @@ def acquire(*, exe, model, slot_dir, cache, conversations, cli):
     """
     names = [conv["id"] + ".bin" for conv in conversations]
     if os.path.isdir(slot_dir) and set(names) & set(os.listdir(slot_dir)):
-        raise SystemExit(f"{slot_dir} already holds slot files; pass a new --slots directory")
+        raise FileExistsError(f"{slot_dir} already holds slot files; pass a new --slots directory")
     os.makedirs(slot_dir, exist_ok=True)
     args = ["-c", str(CTX), "-np", "1", "--jinja", "--seed", str(SEED)]
     args += ["--slot-save-path", slot_dir + os.sep, *SERVER_FLAGS[cache]]
