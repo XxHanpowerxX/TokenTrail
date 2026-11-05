@@ -24,13 +24,14 @@ poc/                 proof of concept (frozen reference)
   runs/<config>/     acquisition manifests (SHA-256), ground truth, server logs
   results/           scores and recovered transcripts
   reproduce.ps1      end-to-end reproduction on Windows
-recovery/            E2 with a verdict per KV cell (python -m recovery); used by the tool
+recovery/            model file check and E2 with a verdict per KV cell (python -m recovery)
 tests/               unit tests (python -m unittest discover -s tests -t .)
 experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
   e2_engine_table/   acquisition and scoring behind recovery/'s results
   vocab_collision/   whole-vocabulary collision test of layer-0 V inversion
   mismatched_model/  layer-0 V inversion with a different file of the same model
+  fingerprint/       which model file made a slot, from its header and layer-0 K and V
   langurtrace/       setup and checks of the LangurTrace comparison tool
 scripts/             repository tooling (large-file check)
 ```
