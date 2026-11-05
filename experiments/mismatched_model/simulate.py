@@ -40,7 +40,7 @@ def suspect(poc, name, m_e):
     """Return (model, hash of the tensors its layer-0 V is made from) for a suspect file."""
     model = Model(os.path.join(poc, "models", name))
     if model.vocab != m_e.vocab:
-        raise SystemExit(f"{name}: vocabulary differs from the examiner's")
+        raise ValueError(f"{name}: vocabulary differs from the examiner's")
     digest = hashlib.sha256()
     for tensor in V_PATH:
         digest.update(np.asarray(model.tensors[tensor].data).tobytes())
