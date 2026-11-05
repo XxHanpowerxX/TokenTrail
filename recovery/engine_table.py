@@ -1,4 +1,4 @@
-"""Build the layer-0 V vocabulary table with llama.cpp's arithmetic: V = W_v @ Q8_K(h)."""
+"""Build the layer-0 V table with llama.cpp's arithmetic: V = W_v @ Q8_K(h) or Q8_0(h)."""
 
 import json
 import os
@@ -60,17 +60,25 @@ class CacheTable:
 
 
 def build(m: Model, chunk: int = 8192) -> np.ndarray:
-    """Compute layer-0 V for every token, before cache quantisation."""
-    types = (m.tensors[n].tensor_type.name for n in ("token_embd.weight", "blk.0.attn_v.weight"))
-    if not all(t.endswith("_K") for t in types):
-        raise ValueError("the Q8_K activation step only applies to Q4_K/Q5_K/Q6_K weights")
+    """Compute layer-0 V for every token, before cache quantisation.
+
+    ggml-cpu quantises the activation to the weight's vec_dot_type first: Q8_K for K-quants,
+    Q8_0 for Q8_0.
+    """
+    w_type = m.tensors["blk.0.attn_v.weight"].tensor_type.name
+    if w_type in ("Q4_K", "Q5_K", "Q6_K"):
+        q_act = q8k
+    elif w_type == "Q8_0":
+        q_act = q8_0
+    else:
+        raise ValueError(f"no activation quantiser for {w_type} weights")
     attn_norm = m.weight("blk.0.attn_norm.weight").reshape(-1)
     # float64 to match ggml's exact integer dot product
     wv = m.weight("blk.0.attn_v.weight").astype(np.float64)
     V = np.empty((m.n_vocab, m.n_head_kv * m.head_dim), np.float32)
     for a in range(0, m.n_vocab, chunk):
         b = min(a + chunk, m.n_vocab)
-        h = q8k(
+        h = q_act(
             rms_norm_engine(m.weight("token_embd.weight", slice(a, b)), attn_norm, m.eps)
         ).astype(np.float64)
         V[a:b] = (h @ wv.T).astype(np.float32)
