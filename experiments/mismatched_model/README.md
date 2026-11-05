@@ -2,6 +2,10 @@
 
 The examiner holds one GGUF file of the model; the suspect may have run a different file of it. This test asks whether E2 still recovers tokens, and stays safe, when the two files are not byte-identical. The answer decides how strict fingerprinting must be.
 
+- **E2** recovers tokens from the slot file's layer-0 KV cache, using a table computed from the examiner's GGUF. **PoC E2** always picks one token; **E2 v2** (`recovery/`) marks each cell confident, ambiguous or duplicate. **V-NN** is E2's nearest-row match alone.
+- **E1** reads the slot file's stored token IDs (`tokens[]`); here it is only the answer key.
+- Full definitions, and which files each reads: [Terms](../../README.md#terms).
+
 ## Result
 
 **For the files tested, a near match is usable and safe.** For these files, identifying the model release (same source weights and vocabulary) was enough; the exact file and the quant were not needed. This rests on three distinct layer-0 inputs (the unsloth Q8_0, Q6_K and Q2_K; the Q4_K_M shares the Q6_K's bytes) from one publisher, so it is evidence, not a rule. `recovery` still requires the examiner's exact file (SHA-256).
