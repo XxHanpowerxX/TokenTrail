@@ -4,7 +4,7 @@ The PoC recovered every token in 16 slot files. This test asks whether layer-0 V
 
 - **V-NN** (simulated): for each token, compute its layer-0 V from the GGUF's weights and check that its own table row is the nearest. No slot file needed.
 - **PoC E2** (real engine): llama-server makes slot files, and `poc/src/e2_invert.py` recovers them from their layer-0 KV cache alone.
-- **E1** reads a slot file's stored token IDs (`tokens[]`).
+- **E1** reads only a slot file's stored token IDs (`tokens[]`), never the KV cache. E1 and E2 are separate methods: a slot file holds both copies of the chat.
 - Full definitions, and which files each reads: [Terms](../../README.md#terms).
 
 ## Result
