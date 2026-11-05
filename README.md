@@ -12,8 +12,32 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 
 | Part | State |
 |---|---|
-| Proof of concept: llama.cpp slot files, Qwen3-4B, recovery from token IDs (E1) and from layer-0 KV alone (E2) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
+| Proof of concept: llama.cpp slot files, Qwen3-4B, recovery from the stored token IDs (E1) and from the layer-0 KV cache alone (E2); see [Terms](#terms) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
 | TokenTrail tool (ingest, carve, recover, report) | In progress |
+
+## Terms
+
+These names are used across the repo. Each says what it reads, and from which file.
+
+- **Slot file** (`.bin`): what llama-server writes when a chat is saved (`--slot-save-path <dir>`, then `POST /slots/0?action=save`). The PoC's are in `poc/runs/<config>/slots/`. It holds:
+  - `tokens[]`: the token IDs of the whole chat, in order (packed by llama-server; `poc/src/parse_state.py` unpacks them).
+  - The **KV cache**: for every token position (a **cell**) and every layer, the key (K) and value (V) vectors the model computed. Stored as F16, or as Q8_0 (`q8_0`, with a Hadamard rotation).
+- **GGUF file**: the model file, e.g. `poc/models/qwen3-4b.gguf`. Holds the vocabulary (token ID to text) and the weights. Never committed.
+- **E1, recovery from the stored token IDs.**
+  - Reads `tokens[]` from the slot file, and the vocabulary (`tokenizer.ggml.tokens`) from the GGUF.
+  - Turns each ID into text and splits the chat into system, user and assistant turns. Code: `poc/src/e1_transcript.py`.
+  - Exact and fast, but only as good as `tokens[]`: if that is missing, E1 has nothing; if it was edited, E1 reads the edit.
+- **E2, recovery from the KV cache alone.**
+  - Reads the layer-0 V rows (and K rows) from the slot file. Ignores `tokens[]`.
+  - Reads from the GGUF the weights `token_embd`, `blk.0.attn_norm` and `blk.0.attn_v` (plus `blk.0.attn_k` and `blk.0.attn_k_norm` for K).
+  - From those weights it computes a **table**: the layer-0 V every one of the 151,936 tokens produces. Layer-0 V depends only on the token, not on the text before it, so one table fits every chat. Tables are cached as `.npz` files: `poc/work/<model>_l0_tables.npz` (PoC) and `work/engine_tables/` (`recovery/`). Never committed.
+  - Each cell's V is matched to its nearest table row, and that row's token is the answer.
+  - Needs the right model; `recovery/` checks this first (fingerprint, below).
+  - **PoC E2** (`poc/src/e2_invert.py`): nearest V row, checked and re-ranked with K. Always picks one token.
+  - **E2 v2** (`recovery/`): the same match, but every cell gets a verdict: `confident` (one token), `ambiguous` (candidates listed) or `duplicate` (tokens with identical rows, cannot be told apart).
+  - **V-NN** ("V nearest neighbour"): the matching step alone, without K or verdicts. Used in simulations.
+- **Fingerprint** (`recovery/fingerprint.py`): reads the slot file's header, the highest ID in `tokens[]` and the layer-0 K and V, and each candidate GGUF's header and weights, to name the GGUF that made the slot.
+- **Truth**, in the experiments: the slot's own `tokens[]` (what E1 reads), and the client transcript logged when the chat was run (`poc/runs/<config>/`).
 
 ## Repository layout
 
