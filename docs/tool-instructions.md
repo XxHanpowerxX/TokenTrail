@@ -246,7 +246,7 @@ bytes up to the next signature so E2 can use its complete cells.
 - Keep the model file with the case notes: its SHA-256 is recorded in every recovery result.
 - Generate the report again after every recovery; it records the activity-log status at that time.
 
-## 7. Current limits
+## 6. Current limits
 
 - E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793 (its table can be built
   for Q2_K-Q6_K and Q8_0 weights). Its thresholds are per model; see `recovery/README.md`.
