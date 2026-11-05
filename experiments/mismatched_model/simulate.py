@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 import sys
 import time
@@ -22,6 +23,7 @@ SUSPECTS = (
     "Qwen3-4B-Thinking-2507-Q8_0.gguf",
     "Qwen3-4B-Thinking-2507-Q6_K.gguf",
     "Qwen3-4B-Thinking-2507-Q4_K_M.gguf",
+    "Qwen3-4B-Thinking-2507-Q2_K.gguf",  # the heaviest standard K-quant
 )
 V_PATH = ("token_embd.weight", "blk.0.attn_norm.weight", "blk.0.attn_v.weight")
 N_ROT_V = 64  # V rotation of a q8_0 cache in b11793; real_engine checks it against the slots
@@ -43,6 +45,28 @@ def suspect(poc, name, m_e):
     for tensor in V_PATH:
         digest.update(np.asarray(model.tensors[tensor].data).tobytes())
     return model, digest.hexdigest()
+
+
+def add_models(parser):
+    """Add -m/--models, which picks the suspect files to score."""
+    parser.add_argument(
+        "-m",
+        "--models",
+        nargs="+",
+        choices=SUSPECTS,
+        metavar="GGUF",
+        help="suspect model files in <poc>/models/ to score (default: all); "
+        "results for the other models are kept",
+    )
+
+
+def previous(section, models):
+    """Return the section already in results.json when models are chosen, else {}."""
+    path = os.path.join(RESULTS, "results.json")
+    if not models or not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle).get(section, {})
 
 
 def pct(values, percentiles):
@@ -98,6 +122,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--poc", default=os.path.join(REPO, "poc"), help="poc dir: models/, work/")
     parser.add_argument("--batch", type=int, default=2048)
+    add_models(parser)
     cli = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     start = time.time()
@@ -106,9 +131,10 @@ def main():
     poc_v = np.load(poc_npz)["V"].astype(np.float32)
     tokens = np.flatnonzero(np.array(m_e.token_type) != TT_UNUSED)
     outside = ~cluster(poc_v, cli.batch)[tokens]
-    out = {"non_pad_tokens": len(tokens), "cluster_tokens": int((~outside).sum())}
+    out = previous("simulation", cli.models)
+    out.update(non_pad_tokens=len(tokens), cluster_tokens=int((~outside).sum()))
     done = {}
-    for name in SUSPECTS:
+    for name in cli.models or SUSPECTS:
         model, key = suspect(cli.poc, name, m_e)
         if key in done:  # byte-identical inputs give identical rows
             out[name] = {"same_layer0_v_tensors_as": done[key]}
