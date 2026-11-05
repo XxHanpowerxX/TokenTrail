@@ -41,7 +41,7 @@ or, with any Python 3.11+ already set up (e.g. an activated `.venv`):
 python build_exe.py              # add --no-tests to skip the unit tests
 ```
 
-`build_exe.ps1` creates `.venv` first; `build_exe.py` uses the Python you run it with. Both install `poc/requirements.txt` and PyInstaller, run the unit tests and write
+`build_exe.ps1` creates `.venv` first; `build_exe.py` uses the Python you run it with. Both install `requirements-tool.txt` (numpy, gguf 0.19.0, PyInstaller), run the unit tests and write
 `dist\tokentrail.exe` (one file, no Python needed on the examiner's machine). They print the
 .exe's SHA-256; note it with the case so the tool version can be shown.
 
