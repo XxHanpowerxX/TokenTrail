@@ -1,211 +1,217 @@
 # TokenTrail tool: how to run it
 
-`tokentrail` is one command with three subcommands, run in this order:
+`tokentrail.exe` runs in Command Prompt or PowerShell. Started without arguments it shows a main menu:
 
-| Subcommand | What it does |
+```
+----------------------------------------------------------------
+ TokenTrail 0.2: recovery of local LLM conversations
+ Cases folder: C:\Tools\TokenTrail\case
+----------------------------------------------------------------
+
+Main menu
+  1. Ingest evidence
+  2. Recover conversations
+  3. Generate report
+  0. Exit
+```
+
+| Option | What it does |
 |---|---|
-| `ingest` | Takes a slot/session file, a folder or a raw disk/memory image **read-only**, hashes it (SHA-256), classifies every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images, extracts the stored token history, writes a chain-of-custody manifest |
-| `recover` | Per slot: re-checks its hash, then **E1** (transcript from the stored token IDs) or, where the IDs are missing, **E2** (tokens recovered from the layer-0 V cache by matching the model's weights, with a verdict per cell) |
-| `report` | Writes `report.md` and `report.json`: acquisitions, evidence items with hashes, recovered transcripts, timeline, action-log integrity, limitations |
+| 1. Ingest | Takes a session file, a disk image or a memory image (or a folder) **read-only**, hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves sessions out of images, extracts the stored token history and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
+| 2. Recover | Per session: re-checks its hash, then **E1** (transcript from the stored token IDs) if the session has them, or **E2** (tokens rebuilt from the layer-0 KV cache with the model's weights) only if they are missing |
+| 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, evidence and hashes, timeline, limits, glossary, activity log |
 
-Every subcommand appends to the case's action log (`actions.jsonl`). Each line carries the SHA-256 of
-the previous line, so an edited or deleted entry shows up as a broken chain in the report.
+Every action is appended to the case's activity log (`actions.jsonl`). Each line carries the SHA-256 of
+the previous line, so an edited or deleted entry shows up in the report.
 
-## 1. Setup (once)
+## 1. Get tokentrail.exe
 
-Python 3.11 or later, from the repository root.
+**Download:** GitHub, Actions, workflow *Build tokentrail.exe*, latest run on `Role-D`, artifact
+`tokentrail-exe`. Unzip it to a folder of its own, e.g. `C:\Tools\TokenTrail\`.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\activate            # Linux/macOS: source .venv/bin/activate
-pip install -r poc/requirements.txt  # numpy, gguf, requests
-python -m tokentrail --version
-```
-
-`ingest` and `report` need only the standard library. `recover` needs numpy and gguf, plus the GGUF
-model the evidence came from (for example `poc/models/qwen3-4b.gguf`, fetched by `poc/reproduce.ps1`).
-
-Check the install (no evidence or model needed):
+**Or build it** on Windows with Python 3.11 or later, from the repository root:
 
 ```powershell
-python -m unittest discover -s tests -t .
+powershell -ExecutionPolicy Bypass -File build_exe.ps1
 ```
 
-## 2. Run a case
+This creates `.venv`, installs `poc/requirements.txt` and PyInstaller, runs the unit tests and writes
+`dist\tokentrail.exe` (one file, no Python needed on the examiner's machine). The script prints the
+.exe's SHA-256; note it with the case so the tool version can be shown.
 
-A **case folder** holds everything the tool writes. The first `ingest` without `--case` creates the
-next numbered case under the repository's `case\` folder (`TokenTrail\case\case01`, then `case02`, ...)
-and prints its name. Later commands name the case with `--case case01`. `--case` also accepts any folder
-path, e.g. a case drive. `TokenTrail\case\` is git-ignored, so cases are never committed. The case
-folder must sit outside the evidence; the tool refuses a case folder inside the input folder. Evidence is opened read-only and never copied, apart from slot
-regions carved out of an image.
+The .exe is not committed to git (it is over the repository's 20 MB limit).
 
-```powershell
-# 1. Ingest: the first call creates TokenTrail\case\case01 and prints "case: case01"
-python -m tokentrail ingest E:\evidence\slots --examiner "Daniel Lai"
-#    then any number of times into the same case (I02, I03, ...)
-python -m tokentrail ingest E:\evidence\memdump.raw --case case01
-python -m tokentrail ingest E:\evidence\c1_insider.bin --case case01
+Cases are created in a `case\` folder **next to `tokentrail.exe`**, and E2's model table is cached in
+`work\` next to it, so put the .exe somewhere writable and **not** on the evidence drive.
 
-# 2. Recover every slot found
-python -m tokentrail recover --case case01 --model poc\models\qwen3-4b.gguf
+## 2. Walk-through
 
-# 3. Report
-python -m tokentrail report --case case01
+Open Command Prompt in the folder with the .exe and run `tokentrail.exe` (or double-click it).
+
+### 2.1 Ingest
+
+```
+Select: 1
+
+What kind of evidence?
+  1. Session file
+  2. Disk image
+  3. Memory image
+  4. Folder (live triage)
+  0. Back
+Select: 3
+Path to the memory image (drag it here, or press Enter to browse; 0 to go back):
+    "E:\Evidence\Operation Clearwater\20261025.mem"
+
+The evidence is opened read-only: TokenTrail never writes to it.
+
+Examiner information
+  First name: Daniel
+  Last name: Lai
+
+Case name (press Enter to assign a case number): Clearwater
+
+Acquiring E:\Evidence\Operation Clearwater\20261025.mem ... (hashing and searching; large images take a while)
+
+----------------------------------------------------------------
+ Case:      Clearwater
+ Folder:    C:\Tools\TokenTrail\case\Clearwater
+ Examiner:  Daniel Lai
+ Evidence:  E:\Evidence\Operation Clearwater\20261025.mem (memory image)
+ SHA-256:   4f1c...e9a2
+ Re-hashed: unchanged
+ Found:     3 item(s) {'llama_slot': 2, 'gguf_model': 1}
+   - I01-carve-00000  llama_slot  sha256 ...
+----------------------------------------------------------------
 ```
 
-Then open `TokenTrail\case\case01\report.md`.
+- **Path:** type or paste it, drag the file into the window, or press Enter for a file picker. Quotes
+  around paths with spaces are fine.
+- **Case name:** leave it empty to get the next case number (`case01`, `case02`, ...). An existing name
+  asks whether to add the evidence to that case; each ingest into a case is numbered I01, I02, ...
+- **Session file:** read as is. **Disk / memory image:** searched for session headers; every session found
+  (including deleted ones still in unallocated space) is carved into `ingest\INN\carved\`.
+- For files over 2 GB it asks whether to hash a second time afterwards; that proves the evidence did not
+  change during acquisition, but doubles the time.
+- Note the SHA-256 in your case notes. It is also in `ingest\INN\manifest.json` and in the report.
 
-### Options
+### 2.2 Recover
 
-`ingest INPUT [--case NAME|DIR]`
+```
+Select: 2
 
-| Option | Meaning |
+Which case do you want to recover?
+  1. Clearwater
+  2. case01
+  3. Another case folder (enter a path)
+  0. Back
+Select: 1
+
+Which model produced this evidence?
+  1. E:\Evidence\...\models\qwen3-4b.gguf        <- GGUF files ingest found in the evidence
+  2. Another model file (enter a path)
+  0. Back
+Select: 2
+Path to the model file (.gguf) ...: D:\models\qwen3-4b.gguf
+
+I01-carve-00000      ok      E1
+I01-carve-00001      ok      E2
+I02-carve-00003      failed  RuntimeError: hash check failed (...); evidence changed since ingest
+
+2 of 3 session(s) recovered. Next: 3. Generate report.
+```
+
+- **Pick the model** the evidence was produced with. A wrong model shows up as "token ids outside the
+  model vocabulary: wrong model?".
+- **E1 or E2 is chosen per session:** E1 when the session stores token IDs (exact), E2 only when they are
+  missing (the first E2 run builds a table from the model, about 30 s and 0.6 GB for Qwen3-4B).
+- A failed hash check stops recovery of that session: the evidence changed since it was ingested.
+- Recovering again overwrites that session's result; the activity log keeps every run.
+
+### 2.3 Report
+
+```
+Select: 3
+Which case do you want to report on?  ...  Select: 1
+
+Report written: C:\Tools\TokenTrail\case\Clearwater\Clearwater.html
+Open it in the browser now? [Y/n]:
+```
+
+The report is a single HTML file (open it in any browser, print it to PDF if needed):
+
+| Section | Content |
 |---|---|
-| `INPUT` | A file, folder (walked recursively; symlinks skipped) or raw image. A single file that is not itself a known artifact is carved as an image automatically |
-| `--case` | Case to add to: a name (`case01`, under `TokenTrail\case\`) or a folder path (created if missing). Left out: a new case `caseNN`, numbered after the highest existing one |
-| `--image` | Carve a single file even if it starts with a slot header |
-| `--examiner NAME` | Examiner name in `case.json` (first ingest only; default: login name) |
-| `--no-verify` | Skip hashing a file or image input a second time after acquisition (saves time on large images; the second hash proves the input was not changed) |
+| Header | Case name / number, **examiner name**, case opened, report generated, tool version |
+| Summary | Plain sentences: what evidence, how many sessions and conversations, uncertain words; ✔/✘ for "evidence not changed" and "activity log not edited" |
+| How was this recovered? | E1 and E2 explained without jargon |
+| **Fully reconstructed conversations** | Each conversation once, as a chat (System instructions / User / Assistant, the model's private reasoning folded away). Saves of the same chat are merged; each message shows the session(s) it came from. Uncertain words are highlighted as `[there / their?]`, unreadable ones as `[unreadable word]`; hover for details. `unfinished` marks a message that was cut off |
+| Recovered sessions | Per session: where it was found, file time, method, message and uncertain-word counts, hash check |
+| Evidence and integrity | Evidence acquired with SHA-256, items found with SHA-256, model used with SHA-256 |
+| Timeline | File-system times of the items and the examiner's actions |
+| What this report cannot show | Limits in plain words |
+| Glossary | Token, session file, KV cache, context window, model file, SHA-256, carved |
+| Appendix | Activity log with each entry's chain hash |
 
-`recover --case NAME|DIR`
+## 3. Command line (scripts, same functions)
 
-| Option | Meaning |
+With arguments, the .exe runs one step without the menu (`python -m tokentrail ...` does the same from
+the repository):
+
+```powershell
+tokentrail.exe ingest "E:\Evidence\20261025.mem" --first-name Daniel --last-name Lai --case Clearwater
+tokentrail.exe ingest "E:\Evidence\disk.dd" --case Clearwater --image --no-verify
+tokentrail.exe recover --case Clearwater --model D:\models\qwen3-4b.gguf
+tokentrail.exe report --case Clearwater
+```
+
+| Command | Options |
 |---|---|
-| `--model FILE.gguf` | The model the evidence was produced with. Optional when ingest found exactly one GGUF in the evidence |
-| `--item ID` | Only this item, e.g. `I01-fs-00000` (repeatable). Default: every slot/session item |
-| `--method auto\|e1\|e2` | `auto` (default): E1 when token IDs are stored, otherwise E2. `e2` forces KV recovery, e.g. to compare with E1 |
-| `--use-stored` | With E2: settle ambiguous cells using the stored token IDs |
-| `--cache FILE` | Where E2's vocabulary table is cached (default `work/<model stem>_engine_tables.npz`; built on first use, about 30 s and 0.6 GB for Qwen3-4B) |
+| `ingest INPUT` | `--case NAME\|DIR` (default: next case number), `--first-name`, `--last-name` (or `--examiner "Full Name"`), `--image` (carve a single file even if it starts with a session header), `--no-verify` (skip the second hash) |
+| `recover --case NAME\|DIR` | `--model FILE.gguf` (optional when ingest found exactly one), `--item ID` (repeatable), `--method auto\|e1\|e2` (`e2` forces KV recovery, e.g. to compare with E1), `--use-stored` (E2: settle ambiguous cells with the stored IDs), `--cache FILE` |
+| `report --case NAME\|DIR` | none; writes `<case>\<case>.html` |
 
-Exit code 1 means at least one item failed; the reason is printed and stored in `recovered/<id>.json`.
-A failed hash check ("evidence changed since ingest") stops recovery of that item.
-
-`report --case NAME|DIR`: no other options.
-
-## 3. Worked example
-
-A suspect's Windows PC that ran llama-server. Evidence: the mounted forensic copy of the user's
-profile, a RAM capture and a disk image. Suppose two cases already exist, so this one becomes `case03`
-in `TokenTrail\case\` (on a different drive from the evidence).
-
-### 3.1 Ingest, then pick the model
-
-One `ingest` per evidence source. The first opens the case; the rest name it:
-
-```powershell
-# I01: opens a new case and walks the profile folder (slot/session files, chat DBs, LM Studio JSON, GGUF models)
-python -m tokentrail ingest F:\mounted\Users\bob\AppData --examiner "Daniel Lai"
-#      -> prints "case: case03  (...\TokenTrail\case\case03)"
-
-# I02: carve slots out of the RAM capture into ingest\I02\carved\
-python -m tokentrail ingest E:\evidence\mem.raw --case case03
-
-# I03: carve the disk image, which also finds deleted slots left in unallocated space;
-#      --no-verify skips the second full hash of a very large image
-python -m tokentrail ingest E:\evidence\disk.dd --case case03 --no-verify
-```
-
-Each run prints what it found and writes `ingest\INN\manifest.json`; copy the SHA-256 values into
-the case notes. Then check which model the evidence needs:
-
-- Ingest found exactly one GGUF: `recover` uses it, `--model` can be left out.
-- It found several, or none (Ollama keeps models as blobs elsewhere): pass `--model`. A wrong model
-  shows up in E1 as "token ids outside the model vocabulary: wrong model?".
-
-### 3.2 Recover
-
-```powershell
-python -m tokentrail recover --case case03 --model D:\models\qwen3-4b.gguf
-```
-
-One line per slot:
-
-```
-I01-fs-00000     ok      e1      token ids stored: verbatim transcript
-I02-carve-00003  ok      e2      ids missing: rebuilt from the KV cache, open cells marked
-I03-carve-00001  failed  RuntimeError: hash check failed (...); evidence changed since ingest
-```
-
-Follow-ups on single items:
-
-```powershell
-# settle E2's ambiguous cells with the stored ids
-python -m tokentrail recover --case case03 --model D:\models\qwen3-4b.gguf --item I02-carve-00003 --method e2 --use-stored
-
-# E2 on a slot that also has stored ids, to compare with its E1 transcript
-python -m tokentrail recover --case case03 --model D:\models\qwen3-4b.gguf --item I01-fs-00000 --method e2
-```
-
-A re-run overwrites `recovered\<id>.json` for that item; the action log keeps every run. Review
-`recovered\*.txt` for the transcripts and `recovered\*.json` for method, model hash, hash check and
-E2 verdicts.
-
-### 3.3 Report
-
-```powershell
-python -m tokentrail report --case case03
-```
-
-Open `TokenTrail\case\case03\report.md` (`report.json` holds the same content). Ingest, recover and report
-can be repeated at any time: new evidence becomes I04, and the next report shows the action log as
-intact, or "BROKEN at line N" if it was edited.
+`--case` takes a case name (looked up in `case\` next to the .exe, or in the repository's `case\` when
+run with Python) or any folder path. `recover` exits with code 1 if any session failed.
 
 ## 4. What the case folder contains
 
 ```
-TokenTrail/case/case01/
-  case.json                  case id, examiner, created time, tool version
-  actions.jsonl              action log, hash-chained
-  ingest/I01/manifest.json   chain-of-custody manifest of one ingest
-  ingest/I01/carved/         slot regions carved out of an image (carve-NNNNN.slot.bin)
-  recovered/I01-fs-00000.json  transcript (turns), method, model + SHA-256, hash check, E2 verdicts
-  recovered/I01-fs-00000.txt   the transcript as text
-  report.md, report.json
+case\Clearwater\
+  case.json                     case name, examiner first/last name, created time, tool version
+  actions.jsonl                 activity log, hash-chained
+  ingest\I01\manifest.json      chain-of-custody manifest of one ingest
+  ingest\I01\carved\            sessions carved out of an image (carve-NNNNN.slot.bin)
+  recovered\I01-carve-00000.json  transcript, method, model + SHA-256, hash check, E2 verdicts
+  recovered\I01-carve-00000.txt   the transcript as plain text
+  Clearwater.html               the report
 ```
 
-Item ids are `<ingest>-fs-NNNNN` (found on the filesystem) or `<ingest>-carve-NNNNN` (carved from an
-image at the byte offset recorded in the manifest).
+Item ids are `<ingest>-fs-NNNNN` (a file found in a folder or the session file itself) or
+`<ingest>-carve-NNNNN` (carved from an image at the byte offset recorded in the manifest). For a whole
+file the item's SHA-256 covers the file; for a carved session it covers the header and token block (the
+KV extent is not recorded in the header, so the carved region runs to the next signature hit).
 
-Manifest fields per item: `id`, `kind`, `discovered_via`, `source`, `size`, `sha256`, `container`,
-`offset`, `mtime`/`atime`/`ctime`, `carved_path`, `extraction` (header, token words, `token_format`,
-`n_token_ids`), `notes`. For a whole file `sha256` covers the file; for a carved slot it covers the
-header and token block (the KV extent is not recorded in the header, so the carved region runs to the
-next signature hit or end of image).
+## 5. Good practice
 
-## 5. Reading a transcript
-
-```
---- SYSTEM  (tokens 0..5)
-...
---- USER  (tokens 6..12)
-...
---- ASSISTANT  (tokens 13..18)
-[reasoning] <the <think> block, if any>
-...
-```
-
-`[unterminated]` after a role means the turn has no `<|im_end|>` (normally the last reply). In an E2
-transcript, cells the weights cannot pin to one token appear as
-`⟦AMBIGUOUS pos N: a|b|c +k more⟧` or `⟦DUPLICATE pos N: 1 of k tokens, group g⟧`; see
-[`recovery/README.md`](../recovery/README.md) for the rules.
-
-## 6. Good practice
-
-- Work on a forensic copy or behind a write blocker. The tool only opens files for reading, but the
+- Work on a forensic copy or behind a write blocker. The tool only opens evidence for reading, but the
   operating system may still update access times on a live file system.
+- Keep `tokentrail.exe` and the case folders off the evidence drive; the tool refuses a case folder inside
+  the evidence.
 - Keep the model file with the case notes: its SHA-256 is recorded in every recovery result.
-- Re-run `report` after every `recover`; the report records the action-log chain status at that time.
+- Generate the report again after every recovery; it records the activity-log status at that time.
 
-## 7. Current limits
+## 6. Current limits
 
-- E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793. Other Qwen3 models work
-  for E1; E2 refuses weights it was not built for.
+- E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793. Other Qwen3 models work for
+  E1; E2 refuses weights it was not built for.
 - E2 reads llama-server slot files (`ggsq` version 4). Session files (`ggsn`) are recovered from their
   token IDs only.
 - Memory images: recovery is best-effort. With GPU offload the KV cache is in GPU memory, which RAM
   acquisition does not capture.
-- Not implemented yet: model auto-fingerprinting beyond picking the single GGUF in the evidence, keyword
-  search, cross-check against Ollama / LM Studio logs to flag deletion, engine-specific parsers for
-  Ollama and LM Studio, and recovery of deleted files from file-system metadata (carving finds deleted
-  slots in a raw image by signature only).
+- Merging conversations needs identical messages; a save whose words differ (for example an uncertain
+  word from E2) is shown as its own conversation.
+- Not implemented yet: model auto-fingerprinting beyond offering the GGUF files found in the evidence,
+  keyword search, cross-check against Ollama / LM Studio history to flag deletion, engine-specific parsers
+  for Ollama and LM Studio, and recovery of deleted files from file-system metadata (carving finds deleted
+  sessions in a raw image by signature only).

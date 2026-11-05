@@ -1,15 +1,15 @@
 """Case folder and its hash-chained action log.
 
-Cases live in TokenTrail/case/<name>/ (git-ignored). `ingest` without --case opens the next
-caseNN there; --case takes a case name (case01) or any folder path.
+Cases live in case/<name>/ next to tokentrail.exe, or in the repository (git-ignored). An ingest
+without a case name opens the next caseNN there; a case is named (case01) or given as a folder path.
 
 <case>/
-  case.json                 case id, examiner, created time, tool version
+  case.json                 case id, examiner first/last name, created time, tool version
   actions.jsonl             one JSON line per action; each line carries the SHA-256 of the line before
   ingest/<NN>/manifest.json chain-of-custody manifest of one ingest (acquire.py format, ids prefixed)
   ingest/<NN>/carved/       slot regions carved out of an image
   recovered/<item>.json     transcript and provenance of one recovered slot (.txt: readable form)
-  report.md, report.json    examiner report
+  <case id>.html            examiner report
 """
 
 import datetime as _dt
@@ -22,10 +22,10 @@ import re
 import sys
 from pathlib import Path
 
-from tokentrail import VERSION
+from tokentrail import HOME, VERSION
 
 GENESIS = "0" * 64
-CASES = Path(__file__).resolve().parent.parent / "case"
+CASES = HOME / "case"
 
 
 def utc_now() -> str:
@@ -41,15 +41,18 @@ class Case:
         self.root = Path(root).resolve()
         self.log_path = self.root / "actions.jsonl"
 
-    def create_if_missing(self, examiner: str | None = None) -> None:
+    def create_if_missing(self, first_name: str = "", last_name: str = "") -> None:
         """Create the folder and case.json on first use."""
         if (self.root / "case.json").exists():
             return
         self.root.mkdir(parents=True, exist_ok=True)
+        name = " ".join(x for x in (first_name.strip(), last_name.strip()) if x)
         meta = {
             "case_id": self.root.name,
             "created_utc": utc_now(),
-            "examiner": examiner or getpass.getuser(),
+            "examiner": name or getpass.getuser(),
+            "examiner_first_name": first_name.strip(),
+            "examiner_last_name": last_name.strip(),
             "tool": "tokentrail",
             "tool_version": VERSION,
         }
@@ -141,6 +144,21 @@ def resolve(arg: str | None) -> Path:
     if os.sep not in arg and "/" not in arg and not Path(arg).is_absolute():
         return CASES / arg
     return Path(arg)
+
+
+def exists(arg: str) -> bool:
+    """Return whether the named case (or case folder) already exists."""
+    return (resolve(arg) / "case.json").exists()
+
+
+def list_cases() -> list[str]:
+    """Return the case names under CASES."""
+    return sorted(p.parent.name for p in CASES.glob("*/case.json"))
+
+
+def safe_name(name: str) -> str:
+    """Return name usable as a folder name (letters, digits, - _ . and spaces)."""
+    return re.sub(r"[^A-Za-z0-9 _.-]", "_", name.strip()).strip(" .")
 
 
 def inside(path: Path, root: Path) -> bool:
