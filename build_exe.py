@@ -1,7 +1,7 @@
 """Build dist/tokentrail.exe with PyInstaller (same steps as build_exe.ps1).
 
 Run from the repository root with Python 3.11+:
-    python build_exe.py            # install requirements + PyInstaller, run tests, build
+    python build_exe.py            # install requirements-tool.txt, run tests, build
     python build_exe.py --no-tests
 
 PyInstaller builds for the system it runs on: on Windows the result is dist\\tokentrail.exe,
@@ -29,7 +29,7 @@ def main() -> int:
     if sys.version_info < (3, 11):
         sys.exit("Python 3.11 or later is needed")
     py = sys.executable
-    run(py, "-m", "pip", "install", "--quiet", "-r", "poc/requirements.txt", "pyinstaller")
+    run(py, "-m", "pip", "install", "--quiet", "-r", "requirements-tool.txt")
     if not a.no_tests:
         run(py, "-m", "unittest", "discover", "-s", "tests", "-t", ".")
     run(py, "-m", "PyInstaller", "--noconfirm", "--clean", "tokentrail.spec")
