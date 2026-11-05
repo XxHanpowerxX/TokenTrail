@@ -2,8 +2,9 @@
 
 The examiner holds one GGUF file of the model; the suspect may have run a different file of it. This test asks whether E2 still recovers tokens, and stays safe, when the two files are not byte-identical. The answer decides how strict fingerprinting must be.
 
-- **E2** recovers tokens from the slot file's layer-0 KV cache, using a table computed from the examiner's GGUF. **PoC E2** always picks one token; **E2 v2** (`recovery/`) marks each cell confident, ambiguous or duplicate. **V-NN** is E2's nearest-row match alone.
-- **E1** reads the slot file's stored token IDs (`tokens[]`); here it is only the answer key.
+- A slot file holds two copies of the chat: the token IDs (`tokens[]`) and the KV cache. E1 and E2 are separate methods, one per copy.
+- **E2** ignores `tokens[]` and recovers tokens from the layer-0 KV cache alone, by matching each V row against a table computed from the examiner's GGUF. **PoC E2** always picks one token; **E2 v2** (`recovery/`) marks each cell confident, ambiguous or duplicate. **V-NN** is E2's nearest-row match alone.
+- **E1** reads only `tokens[]` and looks each ID up in the GGUF's vocabulary; here `tokens[]` is only the answer key.
 - Full definitions, and which files each reads: [Terms](../../README.md#terms).
 
 ## Result
