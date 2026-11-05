@@ -2,6 +2,11 @@
 
 The PoC recovered every token in 16 slot files. This test asks whether layer-0 V inversion works for all 151,936 vocabulary entries, not just the tokens those files happened to use.
 
+- **V-NN** (simulated): for each token, compute its layer-0 V from the GGUF's weights and check that its own table row is the nearest. No slot file needed.
+- **PoC E2** (real engine): llama-server makes slot files, and `poc/src/e2_invert.py` recovers them from their layer-0 KV cache alone.
+- **E1** reads a slot file's stored token IDs (`tokens[]`).
+- Full definitions, and which files each reads: [Terms](../../README.md#terms).
+
 ## Result
 
 **"Works for every token" is false.** About 1,900 entries fail, all in one tight cluster of near-identical embeddings (mostly Thai, plus CJK compatibility forms). [`recovery/`](../../recovery/README.md) now flags these cells instead of guessing.
