@@ -43,15 +43,15 @@ def load_sweep():
         return json.load(f), np.load(PER_TOKEN)
 
 
-def update_results(section, data):
-    """Replace one section of results/results.json, keeping the others, and print it."""
-    path = os.path.join(RESULTS, "results.json")
+def update_results(section, data, results=RESULTS):
+    """Replace one section of <results>/results.json, keeping the others, and print it."""
+    path = os.path.join(results, "results.json")
     res = {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             res = json.load(f)
     res[section] = data
-    os.makedirs(RESULTS, exist_ok=True)
+    os.makedirs(results, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, indent=1)
         f.write("\n")
