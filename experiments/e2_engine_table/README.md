@@ -2,6 +2,10 @@
 
 How [`recovery/`](../../recovery/README.md) was measured on the PoC files and on slot files made from the hardest tokens.
 
+- **E2** recovers tokens from the slot file's layer-0 KV cache, using a table computed from the GGUF's weights.
+- **E1** reads the slot file's stored token IDs (`tokens[]`). "Correct with E1" counts cells that are right once E1 (`--use-stored`) settles the ones E2 left open.
+- Full definitions, and which files each reads: [Terms](../../README.md#terms).
+
 ## Result
 
 | input | cells | confident | ambiguous | duplicate | confident and wrong | true token missing | correct with E1 |
