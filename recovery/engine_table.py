@@ -10,11 +10,11 @@ QK_K, QK8_0 = 256, 32
 K_QUANTS = ("Q2_K", "Q3_K", "Q4_K", "Q5_K", "Q6_K")  # vec_dot_type Q8_K in ggml-cpu
 
 
-def load(m: Model, cache: str) -> "EngineTables":
-    """Load the V table from cache, building it on first use."""
+def load(m: Model, cache: str, model_sha256: str = "") -> "EngineTables":
+    """Load the V table from cache, building it on first use; pass the SHA-256 if known."""
     # The exact file only: experiments/mismatched_model measured near matches on a few files,
     # which is evidence, not grounds to accept a different file here.
-    sha = sha256_file(m.path)
+    sha = model_sha256 or sha256_file(m.path)
     if os.path.exists(cache):
         z = np.load(cache)
         if json.loads(str(z["meta"]))["model_sha256"] != sha:
@@ -68,13 +68,7 @@ def build(m: Model, chunk: int = 8192) -> np.ndarray:
     ggml-cpu quantises the activation to the weight's vec_dot_type first: Q8_K for K-quants,
     Q8_0 for Q8_0.
     """
-    w_type = m.tensors["blk.0.attn_v.weight"].tensor_type.name
-    if w_type in K_QUANTS:
-        q_act = q8k
-    elif w_type == "Q8_0":
-        q_act = q8_0
-    else:
-        raise ValueError(f"no activation quantiser for {w_type} weights")
+    q_act = act_quantiser(m.tensors["blk.0.attn_v.weight"].tensor_type.name)
     attn_norm = m.weight("blk.0.attn_norm.weight").reshape(-1)
     # float64 to match ggml's exact integer dot product
     wv = m.weight("blk.0.attn_v.weight").astype(np.float64)
@@ -86,6 +80,15 @@ def build(m: Model, chunk: int = 8192) -> np.ndarray:
         ).astype(np.float64)
         V[a:b] = (h @ wv.T).astype(np.float32)
     return V
+
+
+def act_quantiser(w_type: str):
+    """Return the round trip ggml-cpu applies to the activation before a matmul with w_type."""
+    if w_type in K_QUANTS:
+        return q8k
+    if w_type == "Q8_0":
+        return q8_0
+    raise ValueError(f"no activation quantiser for {w_type} weights")
 
 
 def to_cache(x: np.ndarray, ggml_type: str, n_rot: int) -> np.ndarray:

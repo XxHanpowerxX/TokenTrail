@@ -73,6 +73,12 @@ def verdicts(
     return Verdicts(table, status, ids, margin, _open_cells(table, status, cand_rows), pos, v)
 
 
+def nearest_tokens(table: CacheTable, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the lowest token id of each V row's nearest table row, and its distance."""
+    rows, dist = _nearest(table, v, 2)
+    return np.array([table.tokens[r][0] for r in rows[:, 0]], np.int64), dist[:, 0]
+
+
 def candidates(table: CacheTable, cell: OpenCell) -> set[int]:
     """Return every token a non-confident cell could be, duplicate groups expanded."""
     return set(cell.candidates).union(*(map(int, table.groups[g]) for g in cell.groups))
