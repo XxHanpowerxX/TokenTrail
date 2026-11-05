@@ -30,7 +30,7 @@ class Acquire(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = write_junk_slot(directory)
 
-            with self.assertRaisesRegex(SystemExit, "already holds slot files"):
+            with self.assertRaisesRegex(FileExistsError, "already holds slot files"):
                 acquire(
                     exe="unused", model=None, slot_dir=directory, cache="f16",
                     conversations=CONVERSATIONS, cli=None,
