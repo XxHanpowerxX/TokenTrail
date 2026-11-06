@@ -1,7 +1,7 @@
 """Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
-recover  E1 transcript from the stored token ids; E2 (layer-0 V) where the ids are missing
+recover  E1 (header + tokens[]) where ids are stored, cross-checked by E2; E2 (layer-0 V only) where not
 report   examiner report: <case>/<case id>.html
 """
 

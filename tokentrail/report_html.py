@@ -254,6 +254,35 @@ def _tamper(r: dict) -> str:
             f"{rows}</table>{more}{kv}")
 
 
+def _check(r: dict) -> str:
+    cc = r.get("cross_check")
+    if r["status"] != "ok" or r.get("method") != "e1":
+        return "-"
+    if not cc:
+        return "not checked"
+    if cc.get("status") != "done":
+        return f"not possible: {html.escape(cc['reason'])}"
+    if cc["disagree"]:
+        return f"<span class='bad'>✘ {cc['disagree']} of {cc['compared']} words differ</span>"
+    return f"<span class='good'>✔ all {cc['compared']} words match</span>"
+
+
+def _tamper(r: dict) -> str:
+    cc, e = r["cross_check"], html.escape
+    rows = "".join(
+        f"<tr><td>{d['pos']}</td><td><code>{e(d['stored_text'])}</code></td>"
+        f"<td><code>{e(' / '.join(d['kv_text']))}</code>{' (uncertain)' if d['kv_status'] != 'confident' else ''}"
+        f"</td></tr>" for d in cc["differences"])
+    more = "" if len(cc["differences"]) == cc["disagree"] else f"<p>First {len(cc['differences'])} shown.</p>"
+    kv = ""
+    if r.get("e2_text"):
+        kv = ("<details><summary>The whole conversation as the model's memory shows it (E2)</summary>"
+              f"<div class='text'>{_text(r['e2_text'])}</div></details>")
+    return (f"<h3>{e(r['item'])}: {cc['disagree']} of {cc['compared']} words differ</h3>"
+            "<table><tr><th>Position</th><th>Saved word list says</th><th>Model's memory says</th></tr>"
+            f"{rows}</table>{more}{kv}")
+
+
 def render(rep: dict) -> str:
     """Return the report as HTML."""
     c, convs, rec = rep["case"], rep["conversations"], rep["recovered"]
