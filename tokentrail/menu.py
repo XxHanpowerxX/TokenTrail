@@ -161,11 +161,15 @@ def do_recover() -> None:
     model = found[i] if i < len(found) else ask_path("file", "model file (.gguf)", [("GGUF model", "*.gguf")])
     if model is None:
         return
-    print("\nRecovering. Sessions with stored token IDs are read directly (E1); sessions without them are"
-          "\nrebuilt from the KV cache (E2), which builds a table from the model first (about 30 s).\n")
+    print("\nRecovering. E1 reads the saved word list (tokens[]) where it exists; E2 rebuilds the words from"
+          "\nlayer 0 of the KV cache where it does not, and also checks every E1 result against the cache."
+          "\nThe first E2 builds a table from the model (about 30 s).\n")
     done = recover(case, str(model))
     ok = sum(d["status"] == "ok" for d in done)
+    flagged = [d["item"] for d in done if d.get("cross_check_disagree")]
     print(f"\n{ok} of {len(done)} session(s) recovered. Next: 3. Generate report.")
+    if flagged:
+        print(f"WARNING: tokens[] disagrees with the KV cache in {', '.join(flagged)}: possible tampering.")
 
 
 def do_report() -> None:

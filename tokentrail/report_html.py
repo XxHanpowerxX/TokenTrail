@@ -41,13 +41,16 @@ GLOSSARY = [
     ("Model file (GGUF)", "The language model itself. Needed to turn tokens back into words."),
     ("SHA-256 hash", "A fingerprint of a file. If a single byte changes, the fingerprint changes, so a "
      "matching hash shows the evidence was not altered."),
+    ("tokens[]", "The list of word numbers (token IDs) at the start of a session file. E1 reads it."),
+    ("Layer 0", "The first of the model's many processing stages. Its memory entries depend only on "
+     "the word and its position, which is why E2 can work out the word from them."),
     ("Carved", "Found inside a disk or memory image by recognising the start of a session file, rather "
      "than as a normal file. This also finds deleted sessions that were not yet overwritten."),
 ]
 
 METHOD = {
-    "e1": ("Read from the saved message history", "exact"),
-    "e2": ("Rebuilt from the model's working memory (KV cache)", "uncertain words are marked"),
+    "e1": ("Read from the saved word list (E1)", "exact"),
+    "e2": ("Rebuilt from the model's working memory (E2)", "uncertain words are marked"),
 }
 ROLE = {"system": "System instructions", "user": "User", "assistant": "Assistant", None: "Unattributed text"}
 
@@ -172,6 +175,12 @@ def _conversation(n: int, c: dict) -> str:
             f"{na} assistant repl{'ies' if na != 1 else 'y'}. {how} ({note}). Found in "
             f"{len(srcs)} saved session(s): {', '.join(html.escape(s['item']) for s in srcs)}. "
             f"Model: {html.escape(os.path.basename(base['model']['path']))}.</p>")
+    for src in srcs:
+        cc = src.get("cross_check") or {}
+        if cc.get("disagree"):
+            head += (f"<p class='bad'>⚠ The saved word list of {html.escape(src['item'])} differs from the model's "
+                     f"memory in {cc['disagree']} word(s); the text below is the saved word list. See Possible "
+                     "tampering for what the model actually processed.</p>")
     rows = []
     for t, from_ in zip(c["turns"], c["per_turn"]):
         role = t["role"] if t["role"] in ROLE else None
@@ -184,6 +193,35 @@ def _conversation(n: int, c: dict) -> str:
                     f"<span class='src'>{html.escape(', '.join(from_))}</span></div>{reasoning}"
                     f"<div class='text'>{_text(t['text'])}</div></div>")
     return f"<section class='conv'>{head}{''.join(rows)}</section>"
+
+
+def _check(r: dict) -> str:
+    cc = r.get("cross_check")
+    if r["status"] != "ok" or r.get("method") != "e1":
+        return "-"
+    if not cc:
+        return "not checked"
+    if cc.get("status") != "done":
+        return f"not possible: {html.escape(cc['reason'])}"
+    if cc["disagree"]:
+        return f"<span class='bad'>✘ {cc['disagree']} of {cc['compared']} words differ</span>"
+    return f"<span class='good'>✔ all {cc['compared']} words match</span>"
+
+
+def _tamper(r: dict) -> str:
+    cc, e = r["cross_check"], html.escape
+    rows = "".join(
+        f"<tr><td>{d['pos']}</td><td><code>{e(d['stored_text'])}</code></td>"
+        f"<td><code>{e(' / '.join(d['kv_text']))}</code>{' (uncertain)' if d['kv_status'] != 'confident' else ''}"
+        f"</td></tr>" for d in cc["differences"])
+    more = "" if len(cc["differences"]) == cc["disagree"] else f"<p>First {len(cc['differences'])} shown.</p>"
+    kv = ""
+    if r.get("e2_text"):
+        kv = ("<details><summary>The whole conversation as the model's memory shows it (E2)</summary>"
+              f"<div class='text'>{_text(r['e2_text'])}</div></details>")
+    return (f"<h3>{e(r['item'])}: {cc['disagree']} of {cc['compared']} words differ</h3>"
+            "<table><tr><th>Position</th><th>Saved word list says</th><th>Model's memory says</th></tr>"
+            f"{rows}</table>{more}{kv}")
 
 
 def render(rep: dict) -> str:
@@ -212,6 +250,11 @@ def render(rep: dict) -> str:
                        "<mark class='unsure'>[like this?]</mark>. Hover over one for details.")
     if failed:
         summary.append(f"{len(failed)} session(s) could not be recovered (see Recovered sessions).")
+    checked = [r for r in ok if (r.get("cross_check") or {}).get("status") == "done"]
+    flagged = [r for r in checked if r["cross_check"]["disagree"]]
+    if flagged:
+        summary.append(f"<b class='bad'>{len(flagged)} session(s) have a saved word list that does not match "
+                       "the model's memory</b>: see Possible tampering.")
 
     def badge(good, yes, no):
         return f"<li class='{'good' if good else 'bad'}'>{'✔' if good else '✘'} {yes if good else no}</li>"
@@ -219,7 +262,10 @@ def render(rep: dict) -> str:
     badges = (badge(unchanged, "The evidence was not changed between acquisition and analysis.",
                     "A hash check failed: some evidence changed after it was acquired.")
               + badge(rep["log_intact"], "The examiner's activity log has not been edited.",
-                      f"The activity log was edited (entry {rep['log_broken_at']} does not match)."))
+                      f"The activity log was edited (entry {rep['log_broken_at']} does not match).")
+              + (badge(not flagged, f"The saved word lists match the model's memory ({len(checked)} session(s) "
+                       "checked).", f"The saved word list differs from the model's memory in {len(flagged)} "
+                       "session(s).") if checked else ""))
 
     conv_html = "".join(_conversation(i, cv) for i, cv in enumerate(convs, 1)) or \
         "<p>No conversation has been recovered yet.</p>"
@@ -234,10 +280,12 @@ def render(rep: dict) -> str:
         else:
             res = f"<span class='bad'>Not recovered: {e(r['error'])}</span>"
         sess.append(f"<tr><td>{e(r['item'])}</td><td>{e(_where(it) if it else r['source'])}</td>"
-                    f"<td>{_when(r.get('mtime'))}</td><td>{res}</td>"
+                    f"<td>{_when(r.get('mtime'))}</td><td>{res}</td><td>{_check(r)}</td>"
                     f"<td>{'✔' if r['hash_verified'] else '✘'}</td></tr>")
     sess_html = ("<table><tr><th>Session</th><th>Found</th><th>File last modified</th><th>Result</th>"
-                 "<th>Unchanged</th></tr>" + "".join(sess) + "</table>") if sess else "<p>None yet.</p>"
+                 "<th>Word list vs model memory</th><th>Unchanged</th></tr>" + "".join(sess) + "</table>"
+                 ) if sess else "<p>None yet.</p>"
+    tamper = "".join(_tamper(r) for r in flagged)
 
     acq = "".join(
         f"<tr><td>{e(g['ingest'])}</td><td>{e(g.get('evidence_type') or g['mode'])}</td>"
@@ -301,16 +349,25 @@ dt {{ font-weight:600 }} dd {{ margin:0 0 8px 0 }}
 <div class="card"><p>{'</p><p>'.join(summary)}</p><ul class="badges">{badges}</ul></div>
 
 <h2>How was this recovered?</h2>
-<div class="card"><p>Local AI chat programs (here: the llama.cpp engine) keep the conversation they are working on
-in memory and can save it to a <i>session file</i>. TokenTrail finds these sessions in the evidence, as files or
-inside disk and memory images, and turns them back into readable text with the same language model that produced
-them.</p><ul>
-<li><b>{METHOD['e1'][0]}:</b> the session lists the words (tokens) of the conversation. They are converted back to
-text exactly, as the user and the AI saw them.</li>
-<li><b>{METHOD['e2'][0]}:</b> when that list is missing, every word is worked out from the numbers the model
-computed for it, using the model file. A few words can give near-identical numbers; those are highlighted.</li>
+<div class="card"><p>Local AI chat programs (here: the llama.cpp engine) can save the conversation they are working
+on to a <i>session file</i>. The file starts with a short header, then <b>tokens[]</b>, the list of words (as
+numbers) in the conversation, then the model's working memory (the <b>KV cache</b>) for every processing layer.
+TokenTrail finds these files in the evidence, also inside disk and memory images, and turns them back into text
+with the same language model that produced them.</p><ul>
+<li><b>{METHOD['e1'][0]}:</b> reads only the header and tokens[] (a few KB at the start of the file) and looks
+each number up in the model's vocabulary. Simple and exact, but it depends on tokens[] being present and
+untouched.</li>
+<li><b>{METHOD['e2'][0]}:</b> ignores tokens[]. It reads only the first layer of the working memory (a few percent of
+the file) and works out each word by matching it against a table computed from the model file. It works when
+tokens[] is missing or edited. A few words can give near-identical memory entries; those are highlighted.</li>
+<li><b>Cross-check:</b> when tokens[] is present, E1 gives the transcript and E2 checks it word by word. A word
+where the two disagree means tokens[] was changed after the model read it.</li>
 </ul><p>The evidence is only ever opened for reading, and its fingerprint (SHA-256) is checked before every
 recovery.</p></div>
+
+{f"<h2>Possible tampering</h2><p>In these sessions the saved word list (tokens[]) says something different from "
+   "the model's working memory at the positions below. The working memory is what the model actually processed."
+   f"</p>{tamper}" if tamper else ""}
 
 <h2>Fully reconstructed conversations</h2>
 <p class="muted">Each conversation is shown once, in order. When the same chat was saved several times, the saves
