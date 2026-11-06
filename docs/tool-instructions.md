@@ -54,20 +54,16 @@ report says the cross-check was not possible.
 **Download:** GitHub, Actions, workflow *Build tokentrail.exe*, latest run on `Role-D`, artifact
 `tokentrail-exe`. Unzip it to a folder of its own, e.g. `C:\Tools\TokenTrail\`.
 
-**Or build it** on Windows with Python 3.11 or later, from the repository root:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File build_exe.ps1
-```
-
-or, with any Python 3.11+ already set up (e.g. an activated `.venv`):
+**Or build it** on Windows with Python 3.11 or later, from the repository root (best in a virtual
+environment: `python -m venv .venv`, then `.\.venv\Scripts\activate`):
 
 ```powershell
 python build_exe.py              # add --no-tests to skip the unit tests
 ```
 
-`build_exe.ps1` creates `.venv` first; `build_exe.py` uses the Python you run it with. Both install `requirements-tool.txt` (numpy, gguf 0.19.0, PyInstaller), run the unit tests and write
-`dist\tokentrail.exe` (one file, no Python needed on the examiner's machine). They print the
+It installs `requirements-tool.txt` (numpy, gguf 0.19.0, PyInstaller) into the Python you run it with,
+runs the unit tests and writes `dist\tokentrail.exe` (one file, no Python needed on the examiner's
+machine). It prints the
 .exe's SHA-256; note it with the case so the tool version can be shown.
 
 The .exe is not committed to git (it is over the repository's 20 MB limit).

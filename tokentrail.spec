@@ -1,4 +1,4 @@
-# PyInstaller spec for tokentrail.exe (one file, console). Build on Windows: .\build_exe.ps1
+# PyInstaller spec for tokentrail.exe (one file, console). Build on Windows: python build_exe.py
 from PyInstaller.utils.hooks import collect_submodules
 
 a = Analysis(
