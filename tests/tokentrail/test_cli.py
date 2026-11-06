@@ -190,3 +190,89 @@ class Pipeline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def write_slot(path: Path, words: list[int], cells: list[int], V: np.ndarray, n_layer: int = 36) -> None:
+    """A llama-server slot file (ggsq v4): header, tokens[], one stream of F16 K and V for every layer.
+    Layer 0's V row of cell p is V[cells[p]]; the other layers are filler."""
+    cc, row = len(cells), V.shape[1] * 2
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", extract.MAGIC_GGSQ, 4, len(words)))
+        f.write(struct.pack(f"<{len(words)}i", *words))
+        f.write(struct.pack("<II", 1, cc))
+        for p in range(cc):
+            f.write(struct.pack("<iIi", p, 1, 0))  # pos, one seq id, seq 0
+        f.write(struct.pack("<IIII", 0, n_layer, 0, 0))  # v_trans, n_layer, n_rot_k, n_rot_v
+        for _ in range(n_layer):
+            f.write(struct.pack("<iQ", 1, row) + b"\x11" * row * cc)  # K, F16
+        f.write(struct.pack("<iQ", 1, row) + V[cells].astype(np.float16).tobytes())
+        for _ in range(n_layer - 1):
+            f.write(struct.pack("<iQ", 1, row) + b"\x22" * row * cc)
+
+
+class E2(unittest.TestCase):
+    """E2 on layer 0 only, E1 cross-checked by E2, and edited tokens[] flagged."""
+
+    def setUp(self):
+        from recovery.engine_table import EngineTables
+
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        self.ev, self.case = t / "evidence", t / "case"
+        self.ev.mkdir()
+        write_gguf(self.ev / "model.gguf")
+        rng = np.random.default_rng(7)
+        self.V = (rng.normal(size=(len(VOCAB), 4)) * 50).astype(np.float16).astype(np.float32)
+        self.tables = EngineTables(self.V)
+        self.patch = mock.patch("recovery.engine_table.load", return_value=self.tables)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        self.tmp.cleanup()
+
+    def recover(self, words, cells=CONV):
+        write_slot(self.ev / "s.slot", words, cells, self.V)
+        run("ingest", str(self.ev / "s.slot"), "--case", str(self.case))
+        code, out = run("recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf"))
+        return code, out, Case(self.case).recovered()[0]
+
+    def test_e2_reads_only_layer0_and_recovers_the_chat_without_tokens(self):
+        from tokentrail.layer0 import read_layer0_v
+
+        write_slot(self.ev / "big.slot", server_words(CONV), CONV, self.V)
+        st = read_layer0_v(self.ev / "big.slot")
+        cc, row, n_layer = len(CONV), 8, 36
+        # header, stream count, cells (pos + seq count; seq ids skipped), layer info, 36 K headers, layer-0 V header + rows; tokens[] and
+        # every other layer's data are skipped
+        self.assertEqual(st["read_bytes"], 12 + 4 + 4 + 8 * cc + 16 + 12 * n_layer + 12 + row * cc)
+        np.testing.assert_array_equal(st["streams"][0]["V"][0], self.V[CONV])
+
+        code, _, res = self.recover([])
+        self.assertEqual((code, res["method"]), (0, "e2"))
+        self.assertEqual([t["role"] for t in res["turns"]], ["system", "user", "assistant"])
+        self.assertEqual(res["turns"][1]["text"], "Hi there")
+        self.assertNotIn("cross_check", res)
+
+    def test_e1_is_cross_checked_and_matches(self):
+        code, out, res = self.recover(server_words(CONV))
+        self.assertEqual((code, res["method"]), (0, "e1"))
+        self.assertEqual(res["e1_read_bytes"], 12 + 4 * len(server_words(CONV)))
+        cc = res["cross_check"]
+        self.assertEqual((cc["status"], cc["compared"], cc["disagree"]), ("done", len(CONV), 0))
+
+    def test_edited_tokens_are_flagged_and_reported(self):
+        edited = list(CONV)
+        edited[9] = 8  # user's "Hi" -> "Ok" in tokens[] only; the KV cache still says "Hi"
+        code, out, res = self.recover(server_words(edited))
+        self.assertEqual(res["turns"][1]["text"], "Ok there")  # E1 shows what tokens[] says
+        cc = res["cross_check"]
+        self.assertEqual(cc["disagree"], 1)
+        d = cc["differences"][0]
+        self.assertEqual((d["pos"], d["stored_text"], d["kv_text"]), (9, "Ok", ["Hi"]))
+        self.assertIn("Hi there", res["e2_text"])
+        self.assertIn("1 of 18 positions disagree", out)
+        run("report", "--case", str(self.case))
+        page = (self.case / "case.html").read_text(encoding="utf-8")
+        self.assertIn("Possible tampering", page)
+        self.assertIn("1 of 18 words differ", page)

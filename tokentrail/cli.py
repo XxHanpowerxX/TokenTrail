@@ -1,7 +1,7 @@
 """Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
-recover  E1 transcript from the stored token ids; E2 (layer-0 V) where the ids are missing
+recover  E1 (header + tokens[]) where ids are stored, cross-checked by E2; E2 (layer-0 V only) where not
 report   examiner report: <case>/<case id>.html
 """
 
@@ -118,9 +118,14 @@ def models_in_case(case: Case) -> list[str]:
 
 
 def recover(case: Case, model_path: str, *, items: list[str] | None = None, method: str = "auto",
-            use_stored: bool = False, cache: str | None = None, echo=print) -> list[dict]:
-    """Recover a transcript for each slot item: E1 from token ids, else E2 from layer-0 V.
-    Returns one summary per item."""
+            cross_check: bool = True, cache: str | None = None, echo=print) -> list[dict]:
+    """Recover a transcript for each slot item. Returns one summary per item.
+
+    E1 reads only the header and tokens[] and looks each id up in the vocabulary. E2 ignores
+    tokens[] and matches layer 0's V rows (all other layers are skipped) against the model's table.
+    auto: E1 when tokens[] holds ids, else E2. With cross_check, a slot recovered by E1 is also run
+    through E2 and every position where tokens[] disagrees with the KV cache is flagged.
+    """
     case.require()
     todo = [it for it in case.items() if it["kind"] in SLOT_KINDS and (not items or it["id"] in items)]
     if not todo:
@@ -130,11 +135,26 @@ def recover(case: Case, model_path: str, *, items: list[str] | None = None, meth
     from e1_transcript import render, transcript
     from tt_common import Model
 
+    from tokentrail.layer0 import read_tokens
+
     model_path = os.path.abspath(model_path)
     m = Model(model_path)
     model = {"path": model_path, "sha256": sha256_file(model_path), "fingerprint": m.fingerprint()}
     cache = cache or str(HOME / "work" / f"{Path(model_path).stem}_engine_tables.npz")
-    tables, done = None, []
+    tables = []  # loaded once, on first E2
+
+    def e2(path):
+        from recovery.engine_table import load
+        from recovery.slots import invert_state
+
+        from tokentrail.layer0 import read_layer0_v
+
+        if not tables:
+            tables.append(load(m, cache))
+        st = read_layer0_v(path)
+        return invert_state(tables[0], st), st
+
+    done = []
     for it in todo:
         res = {"item": it["id"], "kind": it["kind"], "source": it["source"],
                "discovered_via": it["discovered_via"], "offset": it["offset"], "mtime": it.get("mtime"),
@@ -142,45 +162,101 @@ def recover(case: Case, model_path: str, *, items: list[str] | None = None, meth
                "tool_version": VERSION}
         ok, got = _verify(case, it)
         res["hash_verified"] = ok
+        path = _slot_path(case, it)
         try:
             if not ok:
                 raise RuntimeError(f"hash check failed ({got}); evidence changed since ingest")
-            tk = tokens.unpack(it["extraction"]["tokens"])
+            tk = read_tokens(path)
             res["token_format"], ids = tk["format"], tk["ids"]
+            res["e1_read_bytes"] = tk["read_bytes"]
             how = method if method != "auto" else ("e1" if ids else "e2")
             if how == "e1":
                 if not ids:
-                    raise RuntimeError("no stored token ids; use method e2")
+                    raise RuntimeError("tokens[] holds no ids; use method e2")
                 bad = [t for t in ids if not 0 <= t < m.n_vocab]
                 if bad:
                     raise RuntimeError(f"{len(bad)} token ids outside the model vocabulary: wrong model?")
                 turns = transcript(m, ids)
             else:
-                import numpy as np
-                from recovery.engine_table import load
-                from recovery.render import report, transcript_ids
-                from recovery.slots import invert_file
-                from recovery.verdicts import resolve_with_e1
-
-                tables = tables or load(m, cache)
-                r = invert_file(tables, str(_slot_path(case, it)))
-                if use_stored and ids:
-                    r = resolve_with_e1(r, np.array(ids))
-                turns = transcript(*transcript_ids(m, r))
-                res["e2"] = report(r)
+                r, st = e2(path)
+                turns = _e2_turns(m, r, transcript)
+                res["e2"] = _e2_summary(r, st)
             res.update(status="ok", method=how, n_tokens=len(ids), turns=turns, text=render(turns))
+            if how == "e1" and cross_check:
+                try:
+                    r, st = e2(path)
+                    res["cross_check"] = compare(r, ids)
+                    for d in res["cross_check"]["differences"]:
+                        d["stored_text"] = _piece(m, d["stored"])
+                        d["kv_text"] = [_piece(m, t) for t in d["kv"]]
+                    res["e2"] = _e2_summary(r, st)
+                    if res["cross_check"]["disagree"]:
+                        res["e2_turns"] = _e2_turns(m, r, transcript)
+                        res["e2_text"] = render(res["e2_turns"])
+                except Exception as e:
+                    res["cross_check"] = {"status": "not possible", "reason": f"{type(e).__name__}: {e}"}
         except Exception as e:  # one bad item must not stop the rest
             res.update(status="failed", error=f"{type(e).__name__}: {e}")
         out = case.root / "recovered" / f"{it['id']}.json"
         write_json(out, res)
         if res["status"] == "ok":
             out.with_suffix(".txt").write_text(res["text"], encoding="utf-8")
+        cc = res.get("cross_check")
+        note = ""
+        if cc:
+            note = (f"  cross-check: {cc['disagree']} of {cc['compared']} positions disagree"
+                    if cc.get("status") == "done" else f"  cross-check not possible ({cc['reason']})")
         echo(f"{it['id']:20s} {res['status']:7s} "
-             + (res["method"].upper() if res["status"] == "ok" else res["error"]))
+             + (res["method"].upper() + note if res["status"] == "ok" else res["error"]))
         done.append({"item": it["id"], "status": res["status"], "method": res.get("method"),
-                     "error": res.get("error"), "hash_verified": ok, "output_sha256": sha256_file(out)})
+                     "error": res.get("error"), "hash_verified": ok,
+                     "cross_check_disagree": (cc or {}).get("disagree"), "output_sha256": sha256_file(out)})
     case.log("recover", {"model": {k: model[k] for k in ("path", "sha256")}, "items": done})
     return done
+
+
+def _piece(m, t: int) -> str:
+    from tt_common import token_bytes
+
+    return token_bytes(m, t).decode("utf-8", "replace")
+
+
+def _e2_turns(m, r, transcript):
+    from recovery.render import transcript_ids
+
+    return transcript(*transcript_ids(m, r))
+
+
+def _e2_summary(r, st) -> dict:
+    from recovery.render import report
+
+    return dict(report(r), read_bytes=st["read_bytes"], file_size=st["file_size"])
+
+
+def compare(r, ids: list[int]) -> dict:
+    """Position by position: does tokens[] agree with what layer 0 of the KV cache says?
+
+    A confident cell must hold the stored token; an open cell must list it among its candidates.
+    Stored positions without a cell (e.g. the last generated token) are not compared.
+    """
+    from recovery.verdicts import candidates
+
+    diffs, compared = [], 0
+    for i, p in enumerate(int(x) for x in r.pos):
+        if p >= len(ids):
+            continue
+        compared += 1
+        stored = int(ids[p])
+        if r.ids[i] >= 0:
+            if int(r.ids[i]) != stored:
+                diffs.append({"pos": p, "stored": stored, "kv": [int(r.ids[i])], "kv_status": str(r.status[i])})
+        else:
+            cand = candidates(r.table, r.cells[i])
+            if stored not in cand:
+                diffs.append({"pos": p, "stored": stored, "kv": sorted(cand)[:8], "kv_status": str(r.status[i])})
+    return {"status": "done", "cells": int(len(r.pos)), "stored_ids": len(ids), "compared": compared,
+            "agree": compared - len(diffs), "disagree": len(diffs), "differences": diffs[:200],
+            "stored_without_cell": max(0, len(ids) - compared)}
 
 
 def cmd_recover(a) -> int:
@@ -194,7 +270,7 @@ def cmd_recover(a) -> int:
             raise SystemExit("pass --model <file.gguf>"
                              + (f"; ingest found several: {', '.join(found)}" if found else ""))
         model = found[0]
-    done = recover(case, model, items=a.item, method=a.method, use_stored=a.use_stored, cache=a.cache)
+    done = recover(case, model, items=a.item, method=a.method, cross_check=a.cross_check, cache=a.cache)
     return 0 if all(d["status"] == "ok" for d in done) else 1
 
 
@@ -241,7 +317,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--item", action="append", help="item id to recover (repeatable; default all slots)")
     p.add_argument("--method", choices=["auto", "e1", "e2"], default="auto",
                    help="auto: E1 when token ids are stored, else E2")
-    p.add_argument("--use-stored", action="store_true", help="E2: resolve open cells from stored ids")
+    p.add_argument("--no-cross-check", dest="cross_check", action="store_false",
+                   help="skip checking E1's tokens[] against the KV cache with E2")
     p.add_argument("--cache", help="E2 table cache (default work/<model stem>_engine_tables.npz)")
     p.set_defaults(func=cmd_recover)
 
