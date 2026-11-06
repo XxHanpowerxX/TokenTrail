@@ -2,7 +2,7 @@ name: Build tokentrail.exe
 
 on:
   push:
-    paths: ["tokentrail/**", "recovery/**", "poc/src/**", "tests/**", "tokentrail.spec", "build_exe.ps1", "build_exe.py", "requirements-tool.txt", ".github/workflows/build-exe.yml"]
+    paths: ["tokentrail/**", "recovery/**", "poc/src/**", "tests/**", "tokentrail.spec", "build_exe.py", "requirements-tool.txt", ".github/workflows/build-exe.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,8 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build
-        shell: pwsh
-        run: ./build_exe.ps1
+        run: python build_exe.py
       - name: Smoke test (ingest + report on a synthetic slot)
         shell: pwsh
         run: |

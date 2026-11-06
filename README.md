@@ -25,7 +25,7 @@ poc/                 proof of concept (frozen reference)
   results/           scores and recovered transcripts
   reproduce.ps1      end-to-end reproduction on Windows
 tokentrail/          the examiner tool (menu, or python -m tokentrail ingest|recover|report)
-tokentrail.spec      PyInstaller spec; build_exe.py (or build_exe.ps1) builds dist\tokentrail.exe on Windows
+tokentrail.spec      PyInstaller spec; build_exe.py builds dist\tokentrail.exe on Windows
 recovery/            E2 with a verdict per KV cell (python -m recovery); used by the tool
 docs/                tool instructions
 case/                examiner cases written by the tool (git-ignored)

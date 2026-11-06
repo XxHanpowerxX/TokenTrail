@@ -1,4 +1,4 @@
-"""Build dist/tokentrail.exe with PyInstaller (same steps as build_exe.ps1).
+"""Build dist/tokentrail.exe with PyInstaller.
 
 Run from the repository root with Python 3.11+:
     python build_exe.py            # install requirements-tool.txt, run tests, build
