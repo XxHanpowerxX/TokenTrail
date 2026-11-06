@@ -1,6 +1,7 @@
 """ingest -> recover (E1) -> report on synthetic evidence and a tiny Qwen3-shaped GGUF."""
 
 import contextlib
+import gc
 import io
 import struct
 import tempfile
@@ -216,7 +217,7 @@ class E2(unittest.TestCase):
     def setUp(self):
         from recovery.engine_table import EngineTables
 
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         t = Path(self.tmp.name)
         self.ev, self.case = t / "evidence", t / "case"
         self.ev.mkdir()
@@ -229,6 +230,10 @@ class E2(unittest.TestCase):
 
     def tearDown(self):
         self.patch.stop()
+        # the mock's recorded call holds the Model, whose memory map keeps model.gguf open; Windows
+        # cannot delete an open file, so drop it before removing the folder
+        self.patch = self.tables = None
+        gc.collect()
         self.tmp.cleanup()
 
     def recover(self, words, cells=CONV):
