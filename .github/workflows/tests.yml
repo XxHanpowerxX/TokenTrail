@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:  # release.yml runs these before publishing
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install
-        run: pip install -r poc/requirements.txt gguf==0.19.0 ruff==0.8.6
+        run: pip install -r requirements.txt ruff==0.8.6
 
       - name: Ruff
         run: |
