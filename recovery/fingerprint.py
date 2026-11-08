@@ -24,9 +24,7 @@ class NoModelMatch(Exception):
     """No candidate file may be used for this slot."""
 
 
-def fingerprint(
-    slot_path: str, model_paths: list[str], use_tokens: bool = True, tables_dir: str = TABLES_DIR
-) -> dict:
+def fingerprint(slot_path: str, model_paths: list[str], use_tokens: bool = True) -> dict:
     """Compare a slot file with each model file. Return the slot's shape and the files, best first.
 
     With use_tokens False, tokens[] is ignored (it may be edited) and each cell's token is its
@@ -34,8 +32,14 @@ def fingerprint(
     """
     st = parse(slot_path, want_layers=(0,))
     s = next(x for x in st["streams"] if x["cell_count"])
-    tokens = st["tokens"] if use_tokens else st["tokens"][:0]
-    known = tokens[tokens >= 0]
+    pos, tokens = s["pos"], st["tokens"] if use_tokens else st["tokens"][:0]
+    known = pos < len(tokens)
+    known[known] = tokens[pos[known]] >= 0
+    if known.any():
+        cells = np.flatnonzero(known)
+    else:
+        cells = np.unique(np.linspace(0, len(pos) - 1, NEAREST_SAMPLE).astype(np.int64))
+    valid = tokens[tokens >= 0]
     slot = {
         "n_layer": s["n_layer"],
         "k_width": s["K"][0].shape[1],
@@ -43,22 +47,42 @@ def fingerprint(
         "k_type": s["k_type"],
         "v_type": s["v_type"],
         "cells": s["cell_count"],
-        "max_token": int(known.max()) if len(known) else -1,
+        "max_token": int(valid.max()) if len(valid) else -1,
     }
     out = []
     for path in model_paths:
         c = {"path": path, "label": NO_MATCH, "reason": ""}
         try:  # a non-qwen3 file, another cache type or a half-downloaded file is no_match
             c["reason"] = "; ".join(shape_mismatch(slot, model_shape(gguf.GGUFReader(path))))
-            if not c["reason"]:
-                v, k, c["tokens_from"] = layer0_gaps(Model(path), s, tokens, tables_dir)
-                c.update(v_gap=float(np.median(v)), k_gap=float(np.median(k)))
-                c.update(max_gap=float(max(v.max(), k.max())), cells=len(v))
-                c["label"] = classify(c["v_gap"], c["k_gap"], s["v_type"], s["k_type"])
+            if c["reason"]:
+                out.append(c)
+                continue
+            m = Model(path)
+            if known.any():
+                ids, c["tokens_from"] = tokens[pos[cells]], "tokens[]"
+            else:  # each cell's token is its nearest row in this file's V table
+                sha = sha256_file(path)
+                table = load(m, tables_path(sha), sha).for_cache(s["v_type"], s["n_rot_v"])
+                ids, c["tokens_from"] = nearest_tokens(table, s["V"][0][cells])[0], "nearest V row"
+            gaps = {}
+            for kind, x in zip("VK", simulate_kv(m, ids, pos[cells]), strict=True):
+                stored = s[kind][0][cells]
+                x = to_cache(x, s[f"{kind.lower()}_type"], s[f"n_rot_{kind.lower()}"])
+                # |stored - recomputed| / |stored| per cell
+                den = np.maximum(np.linalg.norm(stored, axis=1), 1e-30)
+                gaps[kind] = np.linalg.norm(stored - x, axis=1) / den
+            c.update(v_gap=float(np.median(gaps["V"])), k_gap=float(np.median(gaps["K"])))
+            c.update(max_gap=float(max(gaps["V"].max(), gaps["K"].max())), cells=len(cells))
+            c["label"] = classify(c["v_gap"], c["k_gap"], s["v_type"], s["k_type"])
         except (ValueError, NotImplementedError, OSError) as e:
             c["reason"] = str(e)
         out.append(c)
-    out.sort(key=lambda c: (LABELS.index(c["label"]), max(c.get("v_gap", 9), c.get("k_gap", 9))))
+    out.sort(
+        key=lambda c: (
+            LABELS.index(c["label"]),
+            max(c.get("v_gap", np.inf), c.get("k_gap", np.inf)),
+        )
+    )
     return {"slot": slot_path, "shape": slot, "candidates": out}
 
 
@@ -121,24 +145,6 @@ def model_shape(reader: gguf.GGUFReader) -> dict:
     }
 
 
-def layer0_gaps(m: Model, s: dict, tokens: np.ndarray, tables_dir: str = TABLES_DIR):
-    """Return per-cell V and K gaps of a parsed slot stream against model m, and token source."""
-    pos = s["pos"]
-    known = pos < len(tokens)
-    known[known] = tokens[pos[known]] >= 0
-    if known.any():
-        cells, ids, source = np.flatnonzero(known), tokens[pos[known]], "tokens[]"
-    else:
-        cells = np.unique(np.linspace(0, len(pos) - 1, NEAREST_SAMPLE).astype(np.int64))
-        sha = sha256_file(m.path)
-        table = load(m, tables_path(sha, tables_dir), sha).for_cache(s["v_type"], s["n_rot_v"])
-        ids, source = nearest_tokens(table, s["V"][0][cells])[0], "nearest V row"
-    v, k = simulate_kv(m, ids, pos[cells])
-    v = to_cache(v, s["v_type"], s["n_rot_v"])
-    k = to_cache(k, s["k_type"], s["n_rot_k"])
-    return rel_gap(s["V"][0][cells], v), rel_gap(s["K"][0][cells], k), source
-
-
 def simulate_kv(m: Model, ids: np.ndarray, pos: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return layer-0 V and K for tokens at positions, as ggml-cpu computes them before caching.
 
@@ -177,16 +183,9 @@ def rope_neox(k: np.ndarray, pos: np.ndarray, base: float) -> np.ndarray:
     return np.concatenate([x0 * c - x1 * s, x0 * s + x1 * c], -1)
 
 
-def rel_gap(stored: np.ndarray, recomputed: np.ndarray) -> np.ndarray:
-    """Return |stored - recomputed| / |stored| per row (0 for a zero row that matches)."""
-    num = np.linalg.norm(stored - recomputed, axis=1)
-    den = np.linalg.norm(stored, axis=1)
-    return np.divide(num, den, out=np.where(num > 0, np.inf, 0.0), where=den > 0)
-
-
-def tables_path(model_sha256: str, tables_dir: str = TABLES_DIR) -> str:
+def tables_path(model_sha256: str) -> str:
     """Return where the V table of the model with this SHA-256 is cached."""
-    return os.path.join(tables_dir, f"{model_sha256[:16]}.npz")
+    return os.path.join(TABLES_DIR, f"{model_sha256[:16]}.npz")
 
 
 def model_files(path: str) -> list[str]:
@@ -195,18 +194,3 @@ def model_files(path: str) -> list[str]:
         names = sorted(n for n in os.listdir(path) if n.lower().endswith(".gguf"))
         return [os.path.join(path, n) for n in names]
     return [path]
-
-
-def describe(fp: dict) -> list[str]:
-    """Return the fingerprint as text lines, best match first."""
-    s = fp["shape"]
-    lines = [
-        f"slot: {s['n_layer']} layers, K/V width {s['k_width']}/{s['v_width']}, "
-        f"cache {s['v_type']}, {s['cells']} cells, max token {s['max_token']}"
-    ]
-    for c in fp["candidates"]:
-        detail = c["reason"]
-        if "v_gap" in c:
-            detail = f"median gap V {c['v_gap']:.1e} K {c['k_gap']:.1e} ({c['tokens_from']})"
-        lines.append(f"  {c['label']:<10} {os.path.basename(c['path']):<40} {detail}")
-    return lines
