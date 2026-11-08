@@ -51,7 +51,7 @@ poc/                 proof of concept (frozen reference)
   results/           scores and recovered transcripts
   reproduce.ps1      end-to-end reproduction on Windows
 recovery/            model file check and E2 with a verdict per KV cell (python -m recovery)
-tests/               unit tests (python -m unittest discover -s tests -t .)
+tests/               unit tests (python -m unittest discover -s tests -t .), run by CI
 experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
   e2_engine_table/   acquisition and scoring behind recovery/'s results
@@ -74,3 +74,17 @@ Model files, llama.cpp binaries, slot files and memory or disk images are never 
 They are public downloads (fetched by `poc/reproduce.ps1`) or evidence kept on the team drive,
 identified by the SHA-256 hashes in each `manifest.json`. Commits over 20 MB are blocked
 locally and fail the CI check. Changes reach `main` through pull requests.
+
+## Releases
+
+- To publish one, tag a commit on `main` and push the tag:
+
+  ```
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+
+- `.github/workflows/release.yml` then runs the tests and publishes a GitHub release with `tokentrail-v0.1.0.zip` and its SHA-256.
+- The zip holds the tool only: `recovery/`, `poc/src/` (which `recovery` imports), `requirements.txt` and this README. Experiments, tests, PoC evidence and repo tooling stay out.
+- To use it: unzip, `pip install -r requirements.txt`, then `python -m recovery <model.gguf | models dir> <slot.bin>`.
+- A tag that is not on `main`, or failing tests, publishes nothing.

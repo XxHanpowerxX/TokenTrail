@@ -1,0 +1,2 @@
+-r poc/requirements.txt
+gguf==0.19.0
