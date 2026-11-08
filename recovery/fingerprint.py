@@ -64,15 +64,11 @@ def fingerprint(slot_path: str, model_paths: list[str], use_tokens: bool = True)
                 sha = sha256_file(path)
                 table = load(m, tables_path(sha), sha).for_cache(s["v_type"], s["n_rot_v"])
                 ids, c["tokens_from"] = nearest_tokens(table, s["V"][0][cells])[0], "nearest V row"
-            gaps = {}
-            for kind, x in zip("VK", simulate_kv(m, ids, pos[cells]), strict=True):
-                stored = s[kind][0][cells]
-                x = to_cache(x, s[f"{kind.lower()}_type"], s[f"n_rot_{kind.lower()}"])
-                # |stored - recomputed| / |stored| per cell
-                den = np.maximum(np.linalg.norm(stored, axis=1), 1e-30)
-                gaps[kind] = np.linalg.norm(stored - x, axis=1) / den
-            c.update(v_gap=float(np.median(gaps["V"])), k_gap=float(np.median(gaps["K"])))
-            c.update(max_gap=float(max(gaps["V"].max(), gaps["K"].max())), cells=len(cells))
+            v, k = simulate_kv(m, ids, pos[cells])
+            v = rel_gap(s["V"][0][cells], to_cache(v, s["v_type"], s["n_rot_v"]))
+            k = rel_gap(s["K"][0][cells], to_cache(k, s["k_type"], s["n_rot_k"]))
+            c.update(v_gap=float(np.median(v)), k_gap=float(np.median(k)))
+            c.update(max_gap=float(max(v.max(), k.max())), cells=len(cells))
             c["label"] = classify(c["v_gap"], c["k_gap"], s["v_type"], s["k_type"])
         except (ValueError, NotImplementedError, OSError) as e:
             c["reason"] = str(e)
@@ -181,6 +177,13 @@ def rope_neox(k: np.ndarray, pos: np.ndarray, base: float) -> np.ndarray:
     c, s = cos[:, None, :], sin[:, None, :]
     x0, x1 = k[..., :half], k[..., half:]
     return np.concatenate([x0 * c - x1 * s, x0 * s + x1 * c], -1)
+
+
+def rel_gap(stored: np.ndarray, recomputed: np.ndarray) -> np.ndarray:
+    """Return |stored - recomputed| / |stored| per row (0 for a zero row that matches)."""
+    num = np.linalg.norm(stored - recomputed, axis=1)
+    den = np.linalg.norm(stored, axis=1)
+    return np.divide(num, den, out=np.where(num > 0, np.inf, 0.0), where=den > 0)
 
 
 def tables_path(model_sha256: str) -> str:
