@@ -35,6 +35,8 @@ llama-*-bin-*.zip
 poc/work/
 /work/
 *.npz
+# 1.2 MB test fixture: one KV head of 48 PoC cells (tests/recovery/data/build_layer0.py)
+!tests/recovery/data/layer0.npz
 *.npy
 
 # ---------------------------------------------------------------- Evidence

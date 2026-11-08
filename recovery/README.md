@@ -40,7 +40,7 @@ python -m unittest discover -s tests -t .
 
 From code (for the `tokentrail` CLI): `fingerprint(slot, model_files(path))` returns a dict with the slot's shape and the candidates, best first; `select(fp, allow_same_model)` returns the candidate to use and a warning, or raises `NoModelMatch`.
 
-The V table (151,936 × 1,024 float32, 0.62 GB) is built on first use in about 30 s and cached per model file in `work/engine_tables/<sha256[:16]>.npz` (git-ignored, `--cache` to name a file). In RAM each cache type's table takes about 1.2 GB as float64. The unit tests need no model or slot file. `tests/recovery/test_poc_regression.py` and `test_fingerprint_poc.py` run E2 and the model file check on the 16 PoC slot files when `TT_POC_DIR` points at a `poc/` folder that has them.
+The V table (151,936 × 1,024 float32, 0.62 GB) is built on first use in about 30 s and cached per model file in `work/engine_tables/<sha256[:16]>.npz` (git-ignored, `--cache` to name a file). In RAM each cache type's table takes about 1.2 GB as float64. The unit tests need no model or slot file, and run on GitHub (`.github/workflows/tests.yml`). The layer-0 K and V maths is checked on a 1.2 MB slice of real PoC data in `tests/recovery/data/`. `tests/recovery/test_poc_regression.py` and `test_fingerprint_poc.py` run E2 and the model file check on the 16 PoC slot files when `TT_POC_DIR` points at a `poc/` folder that has them.
 
 ## Limits
 
