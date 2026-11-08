@@ -13,23 +13,20 @@ Recovers tokens from a llama.cpp slot file's layer-0 V and marks each cell `conf
 
 ## Model file check (fingerprint)
 
-Before E2, the CLI checks which model file made the slot and refuses a file that did not. Results: [`experiments/fingerprint/`](../experiments/fingerprint/README.md).
+Before E2, the CLI checks which model file made the slot, and refuses a file that did not. Results: [`experiments/fingerprint/`](../experiments/fingerprint/README.md).
 
-1. **Shape**, from the headers only: layer count, K and V width per layer, and the largest token ID in `tokens[]` must fit the GGUF. This rules out other families (Llama 3.2 3B: 28 layers, 128,256 tokens).
-2. **Values:** layer-0 V and K are recomputed for each cell's token (from `tokens[]`, or the nearest V row with `--kv-only`) and compared with the stored rows. Gap = ‖stored − recomputed‖ / ‖stored‖ per cell.
-   - K is `RoPE_neox(RMSNorm_head(W_k @ q(h)) × k_norm)`, with RoPE angles in float32 as ggml-cpu builds them.
-   - K matters: the unsloth Q4_K_M and Q6_K files have identical layer-0 V but different `attn_k`, so V alone would tie them.
+1. **Shape**, from the headers: layer count, layer-0 K and V widths, and the largest ID in `tokens[]` must fit the GGUF. This rules out other families.
+2. **Values:** layer-0 V and K are recomputed for each cell's token (from `tokens[]`, or the nearest V row with `--kv-only`). Gap = ‖stored − recomputed‖ / ‖stored‖ per cell.
+   - K = `RoPE_neox(RMSNorm_head(W_k @ q(h)) × k_norm)`, RoPE angles in float32 as ggml-cpu builds them.
+   - K is needed: two files can have identical layer-0 V but different `attn_k`.
 3. **Label**, from the median gaps:
-   - `exact_file`: V and K medians at or below the verdict floors (1e-4 F16, 2e-3 q8_0).
-   - `same_model`: both medians at or below 10%.
-   - `no_match`: anything else, or the shape does not fit.
-   - `not_checked`: the shape fits, but the values cannot be recomputed (not qwen3, or another cache type).
-4. **Policy** (agreed with Yehan, 5 Nov 2026):
+   - `exact_file`: V and K at or below the verdict floors (1e-4 F16, 2e-3 q8_0).
+   - `same_model`: both at or below 10%.
+   - `no_match`: anything else, a shape that does not fit, or a file the values cannot be recomputed for (not qwen3, another cache type).
+4. **Policy:**
    - `exact_file` is used.
-   - Several `exact_file` files with byte-identical layer-0 tensors are a **tie**: all are named, and any gives the same tables. Different layer-0 bytes are refused.
-   - `same_model` is refused unless `--allow-same-model` is given. Then a `WARNING` line is printed before and after the transcript, and the JSON report has `match: same_model` and the gaps.
-   - `no_match` and `not_checked` are never used.
-5. **Tables:** the chosen file's V table is cached per file in `work/engine_tables/<sha256[:16]>.npz`. The SHA-256 check in `engine_table.load` is unchanged.
+   - `same_model` is refused unless `--allow-same-model` is given. Then a `WARNING` is printed before and after the transcript and saved in the JSON.
+   - `no_match` is never used.
 
 ## Modules and running
 
@@ -41,9 +38,9 @@ python -m recovery <model.gguf | models dir> <slot.bin> [--use-stored] [--json o
 python -m unittest discover -s tests -t .
 ```
 
-From code (for the `tokentrail` CLI): `Registry(paths)` opens each GGUF once; `fingerprint(slot, registry)` returns the ranked candidates (`.to_dict()` for JSON); `select(fp, allow_same_model)` returns the file to use or raises `NoModelMatch`.
+From code (for the `tokentrail` CLI): `fingerprint(slot, model_files(path))` returns a dict with the slot's shape and the candidates, best first; `select(fp, allow_same_model)` returns the candidate to use and a warning, or raises `NoModelMatch`.
 
-The V table (151,936 × 1,024 float32, 0.62 GB) is built on first use in about 30 s and cached in `work/engine_tables/` (git-ignored, `--cache` to name a file). In RAM each cache type's table takes about 1.2 GB as float64. The unit tests need no model or slot file. `tests/recovery/test_poc_regression.py` and `test_fingerprint_poc.py` run E2 and the model file check on the 16 PoC slot files when `TT_POC_DIR` points at a `poc/` folder that has them.
+The V table (151,936 × 1,024 float32, 0.62 GB) is built on first use in about 30 s and cached per model file in `work/engine_tables/<sha256[:16]>.npz` (git-ignored, `--cache` to name a file). In RAM each cache type's table takes about 1.2 GB as float64. The unit tests need no model or slot file. `tests/recovery/test_poc_regression.py` and `test_fingerprint_poc.py` run E2 and the model file check on the 16 PoC slot files when `TT_POC_DIR` points at a `poc/` folder that has them.
 
 ## Limits
 
