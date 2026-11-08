@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sys
 
 from e1_transcript import render, transcript
@@ -11,7 +12,6 @@ from recovery.engine_table import load
 from recovery.fingerprint import (
     EXACT,
     NoModelMatch,
-    describe,
     fingerprint,
     model_files,
     select,
@@ -36,9 +36,6 @@ def main(argv: list[str] | None = None) -> int:
         help="if no exact file matches, recover with another file of the same model (warns)",
     )
     ap.add_argument(
-        "--fingerprint-only", action="store_true", help="identify the model file and stop"
-    )
-    ap.add_argument(
         "--kv-only", action="store_true", help="fingerprint from the KV cache alone, not tokens[]"
     )
     a = ap.parse_args(argv)
@@ -57,9 +54,6 @@ def main(argv: list[str] | None = None) -> int:
     print(f"model: {sel['path']} ({sel['label']}, sha256 {sha})")
     if warning:
         print(warning)
-    if a.fingerprint_only:
-        _write(a.json, out)
-        return 0
     m = Model(sel["path"])
     r = invert_file(load(m, a.cache or tables_path(sha), sha), a.slot)
     if a.use_stored:
@@ -70,6 +64,21 @@ def main(argv: list[str] | None = None) -> int:
         print(warning)  # repeated after the transcript, where it is read
     _write(a.json, {**out, **report(r)})
     return 0
+
+
+def describe(fp: dict) -> list[str]:
+    """Return the fingerprint as text lines, best match first."""
+    s = fp["shape"]
+    lines = [
+        f"slot: {s['n_layer']} layers, K/V width {s['k_width']}/{s['v_width']}, "
+        f"cache {s['v_type']}, {s['cells']} cells, max token {s['max_token']}"
+    ]
+    for c in fp["candidates"]:
+        detail = c["reason"]
+        if "v_gap" in c:
+            detail = f"median gap V {c['v_gap']:.1e} K {c['k_gap']:.1e} ({c['tokens_from']})"
+        lines.append(f"  {c['label']:<10} {os.path.basename(c['path']):<40} {detail}")
+    return lines
 
 
 def _write(path: str | None, data: dict) -> None:

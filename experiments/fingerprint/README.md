@@ -49,9 +49,9 @@ From the repo root, with the `poc/.venv` Python, at most 8 threads:
 
 ```powershell
 $env:OMP_NUM_THREADS = 8; $env:OPENBLAS_NUM_THREADS = 8; $env:PYTHON_CPU_COUNT = 8
-python -m experiments.fingerprint.run --slots <dir> [--acquire]   # about 40 min
+python -m experiments.fingerprint.run --slots <dir>   # about 40 min
 $env:TT_POC_DIR = "poc"; python -m unittest tests.recovery.test_fingerprint_poc
 ```
 
-- `--slots` holds the suspect slots as `<file stem>_<cache>/`. `--acquire` makes the missing ones with llama-server (`--threads`, default 8), about 5 minutes per set.
+- `--slots` holds the suspect slots as `<file stem>_<cache>/`, made with `experiments.mismatched_model.real_engine.acquire` (about 5 minutes per set at 8 threads).
 - The committed CSV was converted from the last full run, before the code was simplified. The K and V maths did not change.

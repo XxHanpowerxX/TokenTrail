@@ -34,7 +34,7 @@ Before E2, the CLI checks which model file made the slot, and refuses a file tha
 
 ```
 python -m recovery <model.gguf | models dir> <slot.bin> [--use-stored] [--json out.json]
-    [--allow-same-model] [--fingerprint-only] [--kv-only] [--cache table.npz]
+    [--allow-same-model] [--kv-only] [--cache table.npz]
 python -m unittest discover -s tests -t .
 ```
 
