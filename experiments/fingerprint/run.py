@@ -3,7 +3,6 @@
 import argparse
 import csv
 import glob
-import json
 import os
 import sys
 from collections import defaultdict
@@ -30,27 +29,6 @@ def slot_sets(poc: str, slots: str) -> list[tuple[str, list[str]]]:
             d = os.path.join(slots, f"{os.path.splitext(name)[0]}_{cache}")
             out.append((name, sorted(glob.glob(os.path.join(d, "*.bin")))))
     return [(maker, paths) for maker, paths in out if paths]
-
-
-def acquire_missing(poc: str, slots: str, threads: int, port: int) -> None:
-    """Make the suspect slots with mismatched_model's acquisition, keeping them in slots/."""
-    from types import SimpleNamespace
-
-    from tt_common import Model
-
-    from experiments.mismatched_model.real_engine import acquire
-
-    exe = os.path.join(poc, "third_party", "llama-bin", "llama-server.exe")
-    with open(os.path.join(poc, "data", "conversations.json"), encoding="utf-8") as f:
-        conversations = json.load(f)
-    for name in SUSPECT_FILES:
-        for cache in CACHES:
-            d = os.path.join(os.path.abspath(slots), f"{os.path.splitext(name)[0]}_{cache}")
-            if not glob.glob(os.path.join(d, "*.bin")):
-                model = Model(os.path.join(poc, "models", name))
-                cli = SimpleNamespace(port=port, threads=threads)
-                kw = dict(exe=exe, model=model, slot_dir=d, cache=cache, cli=cli)
-                acquire(conversations=conversations, **kw)
 
 
 def relation(maker: str, name: str) -> str:
@@ -87,13 +65,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--poc", default=os.path.join(REPO, "poc"), help="poc dir with models/, runs/")
     ap.add_argument("--slots", required=True, help="suspect slots, <file stem>_<cache>/ folders")
-    ap.add_argument("--acquire", action="store_true", help="make missing suspect slots first")
-    ap.add_argument("--threads", type=int, default=8, help="llama-server threads")
-    ap.add_argument("--port", type=int, default=8293)
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    if a.acquire:
-        acquire_missing(a.poc, a.slots, a.threads, a.port)
     models = model_files(os.path.join(a.poc, "models"))
     out = []
     for mode, use_tokens in (("tokens", True), ("kv_only", False)):
