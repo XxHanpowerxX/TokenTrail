@@ -3,14 +3,13 @@
 import argparse
 import json
 import sys
-from dataclasses import asdict
 
 from e1_transcript import render, transcript
 from tt_common import Model, sha256_file
 
 from recovery.engine_table import load
 from recovery.fingerprint import (
-    Match,
+    EXACT,
     NoModelMatch,
     describe,
     fingerprint,
@@ -46,29 +45,29 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     fp = fingerprint(a.slot, model_files(a.model), use_tokens=not a.kv_only)
     print("\n".join(describe(fp)))
-    out = {"fingerprint": fp.to_dict()}
+    out = {"fingerprint": fp}
     try:
-        sel = select(fp, a.allow_same_model)
+        sel, warning = select(fp, a.allow_same_model)
     except NoModelMatch as e:
         print(f"refused: {e}", file=sys.stderr)
         _write(a.json, {**out, "model": None, "refused": str(e)})
         return 2
-    sha = sha256_file(sel.path)
-    out["model"] = dict(asdict(sel), sha256=sha)
-    print(f"model: {sel.path} ({sel.match}, sha256 {sha})")
-    if sel.warning:
-        print(sel.warning)
+    sha = sha256_file(sel["path"])
+    out["model"] = {**sel, "sha256": sha, "warning": warning}
+    print(f"model: {sel['path']} ({sel['label']}, sha256 {sha})")
+    if warning:
+        print(warning)
     if a.fingerprint_only:
         _write(a.json, out)
         return 0
-    m = Model(sel.path)
+    m = Model(sel["path"])
     r = invert_file(load(m, a.cache or tables_path(sha), sha), a.slot)
     if a.use_stored:
         r = resolve_with_e1(r, r.state["tokens"])
     print(f"cells={len(r.ids)} cache={r.v_type} {status_counts(r)} min margin={r.margin.min():.3f}")
     print(render(transcript(*transcript_ids(m, r))))
-    if sel.match != Match.EXACT or sel.tied:
-        print(sel.warning)  # repeated after the transcript, where it is read
+    if sel["label"] != EXACT:
+        print(warning)  # repeated after the transcript, where it is read
     _write(a.json, {**out, **report(r)})
     return 0
 
