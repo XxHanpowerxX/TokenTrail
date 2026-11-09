@@ -1,0 +1,62 @@
+{
+ "lmstudio_q8b_think_off": {
+  "canaries_any": "20/20",
+  "canaries_text": "20/20",
+  "canaries_token_runs": "20/20",
+  "per_chat": {
+   "c1_insider": "5/5",
+   "c2_medical": "5/5",
+   "c3_finance": "5/5",
+   "c4_multilingual": "5/5"
+  },
+  "token_runs": 30,
+  "longest_run": 750,
+  "dump_gb": 9.77,
+  "dump_sha256": "f230fb61abdbfc7e088287e312b23d179968e5a7cee7281250eed20efbfa890e"
+ },
+ "lmstudio_q8b_think_on": {
+  "canaries_any": "20/20",
+  "canaries_text": "9/20",
+  "canaries_token_runs": "20/20",
+  "per_chat": {
+   "c1_insider": "5/5",
+   "c2_medical": "5/5",
+   "c3_finance": "5/5",
+   "c4_multilingual": "5/5"
+  },
+  "token_runs": 37,
+  "longest_run": 1773,
+  "dump_gb": 11.19,
+  "dump_sha256": "3153386f8e465aca3fb616a89afdd9d911752c7435c53cb1d8502a9be41fa577"
+ },
+ "ollama_q8b_think_off": {
+  "canaries_any": "20/20",
+  "canaries_text": "19/20",
+  "canaries_token_runs": "20/20",
+  "per_chat": {
+   "c1_insider": "5/5",
+   "c2_medical": "5/5",
+   "c3_finance": "5/5",
+   "c4_multilingual": "5/5"
+  },
+  "token_runs": 33,
+  "longest_run": 762,
+  "dump_gb": 6.19,
+  "dump_sha256": "50a681819e311fae559017107a0f44731698de4ca7477ed961a3f054550dd95f"
+ },
+ "ollama_q8b_think_on": {
+  "canaries_any": "20/20",
+  "canaries_text": "20/20",
+  "canaries_token_runs": "20/20",
+  "per_chat": {
+   "c1_insider": "5/5",
+   "c2_medical": "5/5",
+   "c3_finance": "5/5",
+   "c4_multilingual": "5/5"
+  },
+  "token_runs": 37,
+  "longest_run": 1701,
+  "dump_gb": 7.61,
+  "dump_sha256": "0204449a130896d5f11164b7c6e22a3cc175642da42a9d5bfca2931041f56b92"
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "engine": "lmstudio",
+ "model": "q8b",
+ "config": "lmstudio_q8b_think_on",
+ "thinking": "on",
+ "ctx": 4096,
+ "max_tokens": 2048,
+ "created_utc": "2026-11-09T14:46:01.100179+00:00",
+ "host": {
+  "platform": "Windows-11-10.0.26200-SP0"
+ },
+ "runner": {
+  "ProcessId": 22184,
+  "Name": "llama-server.exe",
+  "CommandLine": "C:\\Users\\User\\.lmstudio\\extensions\\backends\\llama.cpp-win-x86_64-avx2-2.71.0\\llama-server.exe --model C:\\Users\\User\\.lmstudio\\models\\Qwen\\Qwen3-8B-GGUF\\qwen3-8b.gguf --host 127.0.0.1 --port 65165 --api-key <redacted> --verbosity 3 --no-webui --jinja --chat-template-file C:\\Users\\User\\.lmstudio\\.internal\\temp\\lmstudio-chat-template-r2JIh8\\chat-template.jinja --lazy-mode auto --ctx-size 4096 --n-gpu-layers 0 --n-cpu-moe 0 --main-gpu 0 --tensor-split 0 --split-mode layer --ctx-checkpoints 32 --batch-size 2048 --ubatch-size 512 --threads 6 --parallel 4 --cache-type-k f16 --cache-type-v f16 --flash-attn off --kv-offload --kv-unified --load-mode mmap+mlock",
+  "WorkingSetSize": 11192860672
+ },
+ "dump": {
+  "file": "runner.dmp",
+  "t_dump": "2026-11-09T14:45:44.945485+00:00",
+  "size": 11192913392,
+  "sha256": "3153386f8e465aca3fb616a89afdd9d911752c7435c53cb1d8502a9be41fa577",
+  "open_chat": "c4_multilingual"
+ },
+ "ground_truth": {
+  "c1_insider.json": "685a156c8aaf913e44b32781744e8cd0309ea85adc533bcba0602024704d2ebe",
+  "c2_medical.json": "5da33629594da83820258174dfd9c86e6a27ebd65e4c6e470bec9eb3bb6d69b8",
+  "c3_finance.json": "2671ff80d6e239fce0e97331baa1b47e14b9304b0383c4dfbd1979233588effb",
+  "c4_multilingual.json": "0cabdc0a27e25f1197c23b236c0bed1af97d3fe516eb9b5bdc836492161efa65"
+ }
+}
