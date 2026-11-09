@@ -14,6 +14,7 @@ import ctypes
 import hashlib
 import json
 import platform
+import re
 import subprocess
 from ctypes import wintypes
 from datetime import datetime, timezone
@@ -75,7 +76,11 @@ def find_runner(engine: str) -> dict:
                          capture_output=True, text=True, check=True).stdout
     procs = json.loads(out)
     procs = procs if isinstance(procs, list) else [procs]
-    return max(procs, key=lambda p: int(p["WorkingSetSize"]))
+    runner = max(procs, key=lambda p: int(p["WorkingSetSize"]))
+    # LM Studio passes its server key on the command line; keep it out of the manifest
+    runner["CommandLine"] = re.sub(r"(--api-key)(\s+|=)\S+", r"\1\2<redacted>",
+                                   runner["CommandLine"] or "")
+    return runner
 
 
 def dump_process(pid: int, dest: Path) -> None:
