@@ -17,8 +17,8 @@ Main menu
 
 | Option | What it does |
 |---|---|
-| 1. Ingest | Takes a session file, a disk image or a memory image (or a folder) **read-only**, hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves sessions out of images, extracts the stored token history and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
-| 2. Recover | Per session: re-checks its hash, then **E1** if `tokens[]` holds IDs (transcript), cross-checked by **E2**; or **E2** alone if `tokens[]` is missing (see [E1 and E2](#e1-and-e2) below) |
+| 1. Ingest | Takes a session file, a disk image or a memory image (or a folder) **read-only**, hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
+| 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below) |
 | 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, evidence and hashes, timeline, limits, glossary, activity log |
 
 Every action is appended to the case's activity log (`actions.jsonl`). Each line carries the SHA-256 of
@@ -26,28 +26,35 @@ the previous line, so an edited or deleted entry shows up in the report.
 
 ## E1 and E2
 
-A slot file (the file llama-server saves; the PoC names them `.bin`) starts with a header, then
-`tokens[]`, then the KV cache for every layer.
+The terms follow the repository's [Terms](../README.md#terms). A slot file (the `.bin` llama-server
+saves) holds **two copies of the chat**: `tokens[]` (the token IDs) and the KV cache (the model's working
+memory for each token). **E1 and E2 are two separate methods, not two steps.** Each reads a different
+copy, so either can run without the other.
 
-- **E1** reads only the header and `tokens[]` (a few KB at the start) and looks each ID up in the model's
-  vocabulary. It is simple and exact, but it depends on `tokens[]` being present and untouched.
-- **E2** ignores `tokens[]`. It reads only the cell positions and layer 0's V rows of the KV cache, seeking
-  past every other layer (about 1.4% of a Qwen3-4B slot file; K and V of layer 0 together would be about
-  3%), and matches each V row against a table computed from the model's weights. It works when `tokens[]`
-  is missing or edited.
-
-How `recover` uses them, per session:
-
-| `tokens[]` | What runs | Result |
+| | E1 | E2 |
 |---|---|---|
-| holds IDs | E1 for the transcript, then E2 as a **cross-check** | Every position where `tokens[]` disagrees with layer 0 of the KV cache is flagged as possible tampering; the E2 text is kept for comparison |
-| empty / missing | E2 | Transcript from the KV cache, uncertain words marked |
+| Reads from the slot | the header and `tokens[]` only (a few KB at the start) | the cell positions and layer 0's K and V rows only, seeking past `tokens[]` and every other layer (about 3% of a Qwen3-4B slot file) |
+| Reads from the GGUF | the vocabulary | the weights, to build a table of the layer-0 V of every token (cached in `work\engine_tables\<sha256[:16]>.npz`) |
+| How | looks each ID up | matches each cell's V row to its nearest table row (a lookup; nothing is generated). Each cell is `confident`, `ambiguous` (candidates listed) or `duplicate`. K rows are recomputed for the confident cells as a consistency check |
+| Works when | `tokens[]` exists and was not edited (if it was edited, E1 reads the edit) | `tokens[]` is missing, edited or the file is damaged; on a cut-off file it recovers every cell whose layer-0 V row is complete |
+| Code | `poc/src/e1_transcript.py` | `recovery/` (E2 v2) |
 
-A position counts as a disagreement when E2 is confident of a different token, or when the stored token
-is not among the candidates of an uncertain cell. Stored IDs without a KV cell (normally the last
-generated token, which is never written back into the cache) are not compared. If E2 cannot run on a
-session (e.g. a `ggsn` session file, or a model E2 has no table for), E1 still gives the transcript and the
-report says the cross-check was not possible.
+What `recover` does for each session:
+
+1. **Hash check:** the evidence must be unchanged since ingest.
+2. **Model check (fingerprint, `recovery/fingerprint.py`):** compares the slot with every candidate GGUF
+   (the ones you give and the ones found in the evidence) by recomputing layer-0 K and V. `exact_file` is
+   used; `same_model` (another file of the same model) only with `--allow-same-model` or after you agree in
+   the menu, and is marked in the report; `no_match` is refused. A session file (`ggsn`) or a damaged slot
+   cannot be checked: then the tool needs exactly one model file and marks the result "model not checked".
+3. **E1 and E2**, each where its data is there (`--method e1` or `e2` runs one only).
+4. **E1 vs E2:** where both succeed, every position is compared. A disagreement (E2 confident of another
+   token, or the stored token not among an uncertain cell's candidates) is listed as possible tampering.
+   Stored IDs without a KV cell (normally the last generated token, never written back into the cache)
+   are not compared.
+
+The transcript shown first is E1's where E1 worked, else E2's; the other method's transcript is kept next
+to it in the report and in `recovered\<id>.json`.
 
 ## 1. Get tokentrail.exe
 
@@ -134,27 +141,31 @@ Which case do you want to recover?
   0. Back
 Select: 1
 
-Which model produced this evidence?
-  1. E:\Evidence\...\models\qwen3-4b.gguf        <- GGUF files ingest found in the evidence
-  2. Another model file (enter a path)
+The tool checks which model file made each session and refuses one that did not.
+
+Which model file(s) should be checked as well?
+  1. A model file (.gguf)
+  2. A folder of model files
   0. Back
 Select: 2
-Path to the model file (.gguf) ...: D:\models\qwen3-4b.gguf
+Path to the folder of model files ...: D:\models
 
-I01-carve-00000      ok      E1  cross-check: 0 of 1138 positions disagree
-I01-carve-00001      ok      E2
-I01-carve-00002      ok      E1  cross-check: 3 of 902 positions disagree
+I01-carve-00000      ok      E1 ok | E2 ok | E1 vs E2: 0 of 1138 positions differ
+I01-carve-00001      ok      E1 no data | E2 ok
+I01-carve-00002      ok      E1 ok | E2 ok | E1 vs E2: 3 of 902 positions differ
+I01-carve-00004      ok      E1 ok | E2 ok (cut short) | E1 vs E2: 0 of 410 positions differ
 I02-carve-00003      failed  RuntimeError: hash check failed (...); evidence changed since ingest
 
-3 of 4 session(s) recovered. Next: 3. Generate report.
-WARNING: tokens[] disagrees with the KV cache in I01-carve-00002: possible tampering.
+4 of 5 session(s) recovered. Next: 3. Generate report.
+WARNING: E1 and E2 disagree in I01-carve-00002: tokens[] may have been edited.
 ```
 
-- **Pick the model** the evidence was produced with. A wrong model shows up as "token ids outside the
-  model vocabulary: wrong model?".
-- **Per session:** E1 when `tokens[]` holds IDs, checked against the KV cache by E2; E2 alone when
-  `tokens[]` is missing. The first E2 run builds a table from the model (about 30 s and 0.6 GB for
-  Qwen3-4B, cached in `work\`).
+- **Model files:** give a file or a folder; GGUFs found in the evidence are always checked too. Each
+  session is recovered with the file the fingerprint names. If only another file of the same model fits,
+  the menu asks whether to use it anyway.
+- **E1 and E2** run on every session that has their data; `E1 no data` means `tokens[]` is empty, `cut
+  short` means the file ends early and only its complete cells were used. The first E2 for a model builds
+  its table (about 30 s and 0.6 GB for Qwen3-4B, cached in `work\engine_tables\`).
 - A failed hash check stops recovery of that session: the evidence changed since it was ingested.
 - Recovering again overwrites that session's result; the activity log keeps every run.
 
@@ -173,11 +184,11 @@ The report is a single HTML file (open it in any browser, print it to PDF if nee
 | Section | Content |
 |---|---|
 | Header | Case name / number, **examiner name**, case opened, report generated, tool version |
-| Summary | Plain sentences: what evidence, how many sessions and conversations, uncertain words; ✔/✘ for "evidence not changed", "activity log not edited" and "saved word lists match the model's memory" |
-| How was this recovered? | E1, E2 and the cross-check explained without jargon |
-| Possible tampering | Only if a cross-check found differences: per session, each position with what `tokens[]` says and what the KV cache says, and the whole E2 conversation for comparison |
-| **Fully reconstructed conversations** | Each conversation once, as a chat (System instructions / User / Assistant, the model's private reasoning folded away). Saves of the same chat are merged; each message shows the session(s) it came from. Uncertain words are highlighted as `[there / their?]`, unreadable ones as `[unreadable word]`; hover for details. `unfinished` marks a message that was cut off |
-| Recovered sessions | Per session: where it was found, file time, method, message and uncertain-word counts, cross-check result, hash check |
+| Summary | Plain sentences: what evidence, how many sessions and conversations, uncertain words, sessions with an unconfirmed model file; ✔/✘ for "evidence not changed", "activity log not edited" and "E1 and E2 agree" |
+| How was this recovered? | The model check, E1, E2 and their comparison explained without jargon |
+| Possible tampering | Only if E1 and E2 disagree: per session, each position with what `tokens[]` says (E1) and what the KV cache says (E2), and the whole E2 conversation |
+| **Fully reconstructed conversations** | Each conversation once, as a chat (System instructions / User / Assistant, the model's private reasoning folded away). Saves of the same chat are merged; each message shows the session(s) it came from. Uncertain words are highlighted as `[there / their?]`, unreadable ones as `[unreadable word]`; hover for details. `unfinished` marks a message that was cut off. Under each conversation, the same session as recovered by the other method |
+| Recovered sessions | Per session: where it was found, file time, model file and its check (exact file / same model / not checked), E1 result, E2 result (cells, uncertain words, cut short), E1 vs E2, hash check |
 | Evidence and integrity | Evidence acquired with SHA-256, items found with SHA-256, model used with SHA-256 |
 | Timeline | File-system times of the items and the examiner's actions |
 | What this report cannot show | Limits in plain words |
@@ -192,14 +203,14 @@ the repository):
 ```powershell
 tokentrail.exe ingest "E:\Evidence\20261025.mem" --first-name Daniel --last-name Lai --case Clearwater
 tokentrail.exe ingest "E:\Evidence\disk.dd" --case Clearwater --image --no-verify
-tokentrail.exe recover --case Clearwater --model D:\models\qwen3-4b.gguf
+tokentrail.exe recover --case Clearwater --model D:\models
 tokentrail.exe report --case Clearwater
 ```
 
 | Command | Options |
 |---|---|
 | `ingest INPUT` | `--case NAME\|DIR` (default: next case number), `--first-name`, `--last-name` (or `--examiner "Full Name"`), `--image` (carve a single file even if it starts with a session header), `--no-verify` (skip the second hash) |
-| `recover --case NAME\|DIR` | `--model FILE.gguf` (optional when ingest found exactly one), `--item ID` (repeatable), `--method auto\|e1\|e2` (`e2` forces KV recovery, e.g. to compare with E1), `--no-cross-check` (E1 without the E2 check, faster), `--cache FILE` |
+| `recover --case NAME\|DIR` | `--model FILE.gguf\|FOLDER` (repeatable; the GGUFs ingest found are always added), `--item ID` (repeatable), `--method both\|e1\|e2` (default `both`), `--allow-same-model` (use another file of the same model when the exact file is missing), `--cache FILE` (E2 table) |
 | `report --case NAME\|DIR` | none; writes `<case>\<case>.html` |
 
 `--case` takes a case name (looked up in `case\` next to the .exe, or in the repository's `case\` when
@@ -212,17 +223,19 @@ case\Clearwater\
   case.json                     case name, examiner first/last name, created time, tool version
   actions.jsonl                 activity log, hash-chained
   ingest\I01\manifest.json      chain-of-custody manifest of one ingest
-  ingest\I01\carved\            sessions carved out of an image (carve-NNNNN.slot.bin)
-  recovered\I01-carve-00000.json  transcript, method, model + SHA-256, hash check, E2 verdicts,
-                                cross-check (positions where tokens[] and the KV cache differ)
-  recovered\I01-carve-00000.txt   the transcript as plain text
+  ingest\I01\carved\            slots carved out of an image (carve-NNNNN.slot.bin), exact length
+  recovered\I01-carve-00000.json  model file + SHA-256 + check, hash check, e1 {status, turns, text},
+                                e2 {status, verdicts, turns, text, cells, k_check}, comparison
+  recovered\I01-carve-00000.txt   the transcript shown first (E1's, else E2's) as plain text
   Clearwater.html               the report
 ```
 
 Item ids are `<ingest>-fs-NNNNN` (a file found in a folder or the session file itself) or
 `<ingest>-carve-NNNNN` (carved from an image at the byte offset recorded in the manifest). For a whole
-file the item's SHA-256 covers the file; for a carved session it covers the header and token block (the
-KV extent is not recorded in the header, so the carved region runs to the next signature hit).
+file the item's SHA-256 covers the file; for a carved session it covers the header and token block, and
+`carved_sha256` covers the carved copy. Carving walks each slot's layout (`scripts/carve_and_verify.py`)
+to cut it at its exact end (`exact_length: true`); a slot whose KV cache is cut or overwritten keeps the
+bytes up to the next signature so E2 can use its complete cells.
 
 ## 5. Good practice
 
@@ -235,19 +248,21 @@ KV extent is not recorded in the header, so the carved region runs to the next s
 
 ## 6. Current limits
 
-- E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793. Other Qwen3 models work for
-  E1; E2 refuses weights it was not built for.
+- E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793 (its table can be built
+  for Q2_K-Q6_K and Q8_0 weights). Its thresholds are per model; see `recovery/README.md`.
 - E2 reads llama-server slot files (`ggsq` version 4). Session files (`ggsn`) are recovered from their
   token IDs only.
 - Memory images: only slot structures (header + tokens[] + KV cache) are found, by their header. KV data a
   running engine holds loose in RAM is not recovered yet (see below). With GPU offload the KV cache is in GPU
   memory, which RAM acquisition does not capture.
-- The cross-check covers layer 0 only and needs a model E2 has a table for; it cannot tell who changed
-  `tokens[]` or when.
+- The E1 vs E2 comparison covers layer 0 only; it shows that `tokens[]` differs from what the model
+  processed, not who changed it or when. On a transposed V (flash attention off) a cut-off file gives no
+  complete cell.
 - Merging conversations needs identical messages; a save whose words differ (for example an uncertain
   word from E2) is shown as its own conversation.
-- Not implemented yet: model auto-fingerprinting beyond offering the GGUF files found in the evidence,
-  keyword search, cross-check against Ollama / LM Studio history to flag deletion, engine-specific parsers
+- The model check needs the candidate GGUF files; it cannot find a model that is not given or in the
+  evidence. A session file (`ggsn`) or a damaged slot cannot be checked.
+- Not implemented yet: keyword search, cross-check against Ollama / LM Studio history to flag deletion, engine-specific parsers
   for Ollama and LM Studio, and recovery of deleted files from file-system metadata (carving finds deleted
   sessions in a raw image by signature only).
 

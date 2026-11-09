@@ -2,6 +2,7 @@
 
 import contextlib
 import gc
+import os
 import io
 import struct
 import tempfile
@@ -83,7 +84,16 @@ class Pipeline(unittest.TestCase):
         self.tmp.cleanup()
 
     def ingest(self, *extra):
-        code, _ = run("ingest", *extra, "--case", str(self.case), "--first-name", "Ada", "--last-name", "Lovelace")
+        code, _ = run(
+            "ingest",
+            *extra,
+            "--case",
+            str(self.case),
+            "--first-name",
+            "Ada",
+            "--last-name",
+            "Lovelace",
+        )
         self.assertEqual(code, 0)
 
     def test_ingest_records_hashes_and_unpacks_server_tokens(self):
@@ -101,19 +111,31 @@ class Pipeline(unittest.TestCase):
         code, _ = run("recover", "--case", str(self.case))  # model picked from the ingested GGUF
         self.assertEqual(code, 0)
         res = Case(self.case).recovered()[0]
-        self.assertEqual((res["status"], res["method"]), ("ok", "e1"))
+        self.assertEqual((res["status"], res["shown"], res["e1"]["status"]), ("ok", "e1", "ok"))
+        self.assertEqual(res["e2"]["status"], "failed")  # this synthetic slot has no real KV cache
+        self.assertEqual(res["model"]["check"]["label"], "not checked")  # nor a layout to check
         self.assertEqual([t["role"] for t in res["turns"]], ["system", "user", "assistant"])
         self.assertTrue(res["text"].startswith("--- SYSTEM"))
         self.assertEqual(res["turns"][1]["text"], "Hi there")
         self.assertEqual(run("report", "--case", str(self.case))[0], 0)
-        self.assertEqual([x["action"] for x in Case(self.case).actions()],
-                         ["case_created", "ingest", "recover", "report"])
+        self.assertEqual(
+            [x["action"] for x in Case(self.case).actions()],
+            ["case_created", "ingest", "recover", "report"],
+        )
         page = (self.case / "case.html").read_text(encoding="utf-8")
-        for s in ("Ada Lovelace", "Case <b>case</b>", "Fully reconstructed conversations", "Hi there",
-                  "has not been edited", "not changed between acquisition"):
+        for s in (
+            "Ada Lovelace",
+            "Case <b>case</b>",
+            "Fully reconstructed conversations",
+            "Hi there",
+            "has not been edited",
+            "not changed between acquisition",
+        ):
             self.assertIn(s, page)
-        self.assertEqual(sorted(p.name for p in self.case.iterdir() if p.is_file()),
-                         ["actions.jsonl", "case.html", "case.json"])
+        self.assertEqual(
+            sorted(p.name for p in self.case.iterdir() if p.is_file()),
+            ["actions.jsonl", "case.html", "case.json"],
+        )
 
     def test_changed_evidence_fails_the_hash_check(self):
         self.ingest(str(self.ev))
@@ -158,7 +180,9 @@ class Pipeline(unittest.TestCase):
 
     def test_two_saves_of_one_chat_merge_into_one_conversation(self):
         longer = CONV + [NL, S, 3, NL, 7, E]
-        extract._build_synthetic(self.ev / "c1_later.slot", extract.MAGIC_GGSQ, 4, server_words(longer))
+        extract._build_synthetic(
+            self.ev / "c1_later.slot", extract.MAGIC_GGSQ, 4, server_words(longer)
+        )
         self.ingest(str(self.ev))
         self.assertEqual(run("recover", "--case", str(self.case))[0], 0)
         convs = report_html.merge(Case(self.case).recovered())
@@ -167,7 +191,9 @@ class Pipeline(unittest.TestCase):
         self.assertEqual([len(x) for x in convs[0]["per_turn"]], [2, 2, 2, 1])
 
     def test_markers_become_readable_highlights(self):
-        out = report_html._text("a ⟦AMBIGUOUS pos 3: Ġbank|Ġbanks +2 more⟧ <b> ⟦DUPLICATE pos 4: 1 of 5 tokens, group 1⟧")
+        out = report_html._text(
+            "a ⟦AMBIGUOUS pos 3: Ġbank|Ġbanks +2 more⟧ <b> ⟦DUPLICATE pos 4: 1 of 5 tokens, group 1⟧"
+        )
         self.assertIn("[Ġbank / Ġbanks?]", out)
         self.assertIn("+2 other possibilities", out)
         self.assertIn("[unreadable word]", out)
@@ -176,12 +202,17 @@ class Pipeline(unittest.TestCase):
     def test_menu_ingest_assigns_a_case_number_and_records_the_examiner(self):
         cases = self.case.parent / "cases"
         answers = iter(["1", "1", str(self.slot), "Ada", "Lovelace", "", "0"])
-        with mock.patch.object(case_mod, "CASES", cases), mock.patch("builtins.input", lambda _: next(answers)):
+        with (
+            mock.patch.object(case_mod, "CASES", cases),
+            mock.patch("builtins.input", lambda _: next(answers)),
+        ):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 self.assertEqual(menu.run(), 0)
         meta = Case(cases / "case01").meta()
-        self.assertEqual((meta["examiner_first_name"], meta["examiner_last_name"]), ("Ada", "Lovelace"))
+        self.assertEqual(
+            (meta["examiner_first_name"], meta["examiner_last_name"]), ("Ada", "Lovelace")
+        )
         self.assertIn(f"SHA-256:   {extract.sha256_file(self.slot)}", out.getvalue())
 
     def test_case_inside_the_evidence_is_refused(self):
@@ -193,7 +224,9 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def write_slot(path: Path, words: list[int], cells: list[int], V: np.ndarray, n_layer: int = 36) -> None:
+def write_slot(
+    path: Path, words: list[int], cells: list[int], V: np.ndarray, n_layer: int = 36
+) -> None:
     """A llama-server slot file (ggsq v4): header, tokens[], one stream of F16 K and V for every layer.
     Layer 0's V row of cell p is V[cells[p]]; the other layers are filler."""
     cc, row = len(cells), V.shape[1] * 2
@@ -211,8 +244,19 @@ def write_slot(path: Path, words: list[int], cells: list[int], V: np.ndarray, n_
             f.write(struct.pack("<iQ", 1, row) + b"\x22" * row * cc)
 
 
+def fake_fingerprint(label="exact_file"):
+    """recovery.fingerprint.fingerprint stand-in: the tiny test GGUF has F32 weights, which the real
+    check cannot recompute layer-0 K and V for."""
+
+    def fp(slot, paths, use_tokens=True):
+        c = {"path": paths[0], "label": label, "v_gap": 0.0, "k_gap": 0.0, "reason": "test"}
+        return {"slot": slot, "shape": {}, "candidates": [c]}
+
+    return fp
+
+
 class E2(unittest.TestCase):
-    """E2 on layer 0 only, E1 cross-checked by E2, and edited tokens[] flagged."""
+    """E1 and E2 as two methods on real slot layouts: layer 0 only, comparison, cut files, carving."""
 
     def setUp(self):
         from recovery.engine_table import EngineTables
@@ -225,59 +269,111 @@ class E2(unittest.TestCase):
         rng = np.random.default_rng(7)
         self.V = (rng.normal(size=(len(VOCAB), 4)) * 50).astype(np.float16).astype(np.float32)
         self.tables = EngineTables(self.V)
-        self.patch = mock.patch("recovery.engine_table.load", return_value=self.tables)
-        self.patch.start()
+        self.patches = [
+            mock.patch("recovery.engine_table.load", return_value=self.tables),
+            mock.patch("recovery.fingerprint.fingerprint", fake_fingerprint()),
+        ]
+        for p in self.patches:
+            p.start()
 
     def tearDown(self):
-        self.patch.stop()
+        for p in self.patches:
+            p.stop()
         # the mock's recorded call holds the Model, whose memory map keeps model.gguf open; Windows
         # cannot delete an open file, so drop it before removing the folder
-        self.patch = self.tables = None
+        self.patches = self.tables = None
         gc.collect()
         self.tmp.cleanup()
 
-    def recover(self, words, cells=CONV):
+    def recover(self, words, cells=CONV, cut=None):
         write_slot(self.ev / "s.slot", words, cells, self.V)
+        if cut:
+            os.truncate(self.ev / "s.slot", (self.ev / "s.slot").stat().st_size - cut)
         run("ingest", str(self.ev / "s.slot"), "--case", str(self.case))
         code, out = run("recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf"))
         return code, out, Case(self.case).recovered()[0]
 
     def test_e2_reads_only_layer0_and_recovers_the_chat_without_tokens(self):
-        from tokentrail.layer0 import read_layer0_v
+        from tokentrail.layer0 import read_layer0
 
         write_slot(self.ev / "big.slot", server_words(CONV), CONV, self.V)
-        st = read_layer0_v(self.ev / "big.slot")
+        st = read_layer0(self.ev / "big.slot")
         cc, row, n_layer = len(CONV), 8, 36
-        # header, stream count, cells (pos + seq count; seq ids skipped), layer info, 36 K headers, layer-0 V header + rows; tokens[] and
-        # every other layer's data are skipped
-        self.assertEqual(st["read_bytes"], 12 + 4 + 4 + 8 * cc + 16 + 12 * n_layer + 12 + row * cc)
+        # header, stream count, cells (pos + seq count; seq ids skipped), layer info, 36 K headers,
+        # layer-0 K rows, layer-0 V header + rows; tokens[] and every other layer's data are skipped
+        expected = 12 + 4 + 4 + 8 * cc + 16 + 12 * n_layer + row * cc + 12 + row * cc
+        self.assertEqual(st["read_bytes"], expected)
         np.testing.assert_array_equal(st["streams"][0]["V"][0], self.V[CONV])
+        self.assertEqual(st["streams"][0]["K"][0].shape, (cc, 4))
 
         code, _, res = self.recover([])
-        self.assertEqual((code, res["method"]), (0, "e2"))
+        self.assertEqual((code, res["shown"]), (0, "e2"))
+        self.assertEqual(res["e1"]["status"], "no data")
         self.assertEqual([t["role"] for t in res["turns"]], ["system", "user", "assistant"])
         self.assertEqual(res["turns"][1]["text"], "Hi there")
-        self.assertNotIn("cross_check", res)
+        self.assertNotIn("comparison", res)
 
-    def test_e1_is_cross_checked_and_matches(self):
+    def test_both_methods_run_and_agree(self):
         code, out, res = self.recover(server_words(CONV))
-        self.assertEqual((code, res["method"]), (0, "e1"))
-        self.assertEqual(res["e1_read_bytes"], 12 + 4 * len(server_words(CONV)))
-        cc = res["cross_check"]
-        self.assertEqual((cc["status"], cc["compared"], cc["disagree"]), ("done", len(CONV), 0))
+        self.assertEqual((code, res["shown"]), (0, "e1"))
+        self.assertEqual((res["e1"]["status"], res["e2"]["status"]), ("ok", "ok"))
+        self.assertEqual(res["e1"]["read_bytes"], 12 + 4 * len(server_words(CONV)))
+        self.assertEqual(res["e1"]["text"], res["e2"]["text"])
+        self.assertEqual(
+            (res["comparison"]["compared"], res["comparison"]["disagree"]), (len(CONV), 0)
+        )
+        self.assertEqual(res["model"]["check"]["label"], "exact_file")
+        self.assertIn("E1 vs E2: 0 of 18 positions differ", out)
 
     def test_edited_tokens_are_flagged_and_reported(self):
         edited = list(CONV)
         edited[9] = 8  # user's "Hi" -> "Ok" in tokens[] only; the KV cache still says "Hi"
         code, out, res = self.recover(server_words(edited))
-        self.assertEqual(res["turns"][1]["text"], "Ok there")  # E1 shows what tokens[] says
-        cc = res["cross_check"]
+        self.assertEqual(res["e1"]["turns"][1]["text"], "Ok there")  # E1 reads the edit
+        self.assertEqual(res["e2"]["turns"][1]["text"], "Hi there")  # E2 reads the KV cache
+        cc = res["comparison"]
         self.assertEqual(cc["disagree"], 1)
         d = cc["differences"][0]
         self.assertEqual((d["pos"], d["stored_text"], d["kv_text"]), (9, "Ok", ["Hi"]))
-        self.assertIn("Hi there", res["e2_text"])
-        self.assertIn("1 of 18 positions disagree", out)
+        self.assertIn("1 of 18 positions differ", out)
         run("report", "--case", str(self.case))
         page = (self.case / "case.html").read_text(encoding="utf-8")
         self.assertIn("Possible tampering", page)
         self.assertIn("1 of 18 words differ", page)
+
+    def test_e2_keeps_the_complete_cells_of_a_cut_file(self):
+        code, out, res = self.recover(
+            server_words(CONV), cut=35 * (12 + 8 * 18) + 8 * 8 - 5
+        )  # 10 V rows + 5 bytes
+        e2 = res["e2"]
+        self.assertEqual((code, e2["status"], e2["truncated"]), (0, "ok", True))
+        self.assertEqual((e2["cells_read"], e2["cells_total"]), (10, 18))
+        self.assertEqual(res["comparison"]["compared"], 10)
+        self.assertEqual(res["comparison"]["disagree"], 0)
+        self.assertIn("E2 ok (cut short)", out)
+
+    def test_a_model_that_did_not_make_the_slot_is_refused(self):
+        with mock.patch("recovery.fingerprint.fingerprint", fake_fingerprint("no_match")):
+            code, out, res = self.recover(server_words(CONV))
+        self.assertEqual((code, res["status"]), (1, "failed"))
+        self.assertIn("NoModelMatch", res["error"])
+        self.assertNotIn("e1", res)
+
+    def test_carving_cuts_each_slot_at_its_exact_end(self):
+        write_slot(self.ev / "a.slot", server_words(CONV), CONV, self.V)
+        write_slot(self.ev / "b.slot", [], CONV[:9], self.V)
+        a, b = (self.ev / "a.slot").read_bytes(), (self.ev / "b.slot").read_bytes()
+        img = self.case.parent / "disk.img"
+        img.write_bytes(b"\x00" * 100 + a + b"\xff" * 300 + b + b"\x00" * 50)
+        run("ingest", str(img), "--case", str(self.case))
+        slots = [it for it in Case(self.case).items() if it["kind"] == "llama_slot"]
+        self.assertEqual(
+            [(it["offset"], it["size"], it["exact_length"]) for it in slots],
+            [(100, len(a), True), (100 + len(a) + 300, len(b), True)],
+        )
+        self.assertEqual((self.case / slots[0]["carved_path"]).read_bytes(), a)
+        self.assertEqual(
+            run("recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf"))[0], 0
+        )
+        shown = sorted(r["shown"] for r in Case(self.case).recovered())
+        self.assertEqual(shown, ["e1", "e2"])
