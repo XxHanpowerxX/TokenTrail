@@ -1,0 +1,227 @@
+{
+ "tool": "build_deleted_disk.py",
+ "filesystem": "ext4",
+ "block_size": 4096,
+ "image": {
+  "file": "disk.img",
+  "size": 2147483648,
+  "sha256": "26817b60ee14a2caaadaac6e029d01281194f0a41f90a46d779a810703b7cd2b"
+ },
+ "created_utc": "2026-11-09T13:58:24.162573+00:00",
+ "timeline": [
+  {
+   "utc": "2026-11-09T13:54:32.727570+00:00",
+   "event": "filesystem created"
+  },
+  {
+   "utc": "2026-11-09T13:56:03.450431+00:00",
+   "event": "8 slot files written"
+  },
+  {
+   "utc": "2026-11-09T13:56:03.469155+00:00",
+   "event": "deleted q8b_think_off_fa_on__c1_insider.bin"
+  },
+  {
+   "utc": "2026-11-09T13:56:03.489413+00:00",
+   "event": "deleted q8b_think_off_fa_on__c3_finance.bin"
+  },
+  {
+   "utc": "2026-11-09T13:56:03.506462+00:00",
+   "event": "deleted q8b_think_on_fa_on__c2_medical.bin"
+  },
+  {
+   "utc": "2026-11-09T13:56:03.525508+00:00",
+   "event": "deleted q8b_think_on_fa_on__c3_finance.bin"
+  },
+  {
+   "utc": "2026-11-09T13:56:29.987842+00:00",
+   "event": "3 filler files written after deletions"
+  }
+ ],
+ "files": [
+  {
+   "index": 0,
+   "name": "q8b_think_off_fa_on__c1_insider.bin",
+   "source": "poc/runs/q8b_think_off_fa_on/slots/c1_insider.bin",
+   "size": 66363316,
+   "sha256": "78a056210ae96f44c9d79081c959231c4c2b441081cdd6eabd4989ee6aed024a",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 8488,
+     "length": 16202
+    }
+   ],
+   "written_utc": "2026-11-09T13:54:40.556598+00:00",
+   "deleted_utc": "2026-11-09T13:56:03.469155+00:00",
+   "blocks_total": 16202,
+   "blocks_surviving": 0
+  },
+  {
+   "index": 1,
+   "name": "q8b_think_off_fa_on__c2_medical.bin",
+   "source": "poc/runs/q8b_think_off_fa_on/slots/c2_medical.bin",
+   "size": 39523412,
+   "sha256": "d6f6ba3c9da36fa036539f8171c4eebe4257bf34579487e7c1ba94475a85b690",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 24690,
+     "length": 8078
+    },
+    {
+     "logical": 8078,
+     "physical": 33025,
+     "length": 1572
+    }
+   ],
+   "written_utc": "2026-11-09T13:54:45.204105+00:00",
+   "deleted_utc": null,
+   "blocks_total": 9650,
+   "blocks_surviving": 9650
+  },
+  {
+   "index": 2,
+   "name": "q8b_think_off_fa_on__c3_finance.bin",
+   "source": "poc/runs/q8b_think_off_fa_on/slots/c3_finance.bin",
+   "size": 113259412,
+   "sha256": "ce67b94bd6a770000e3dae2226cc992898936f92aab956a3cb59f0f86314aa89",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 34597,
+     "length": 27652
+    }
+   ],
+   "written_utc": "2026-11-09T13:54:59.454529+00:00",
+   "deleted_utc": "2026-11-09T13:56:03.489413+00:00",
+   "blocks_total": 27652,
+   "blocks_surviving": 0
+  },
+  {
+   "index": 3,
+   "name": "q8b_think_off_fa_on__c4_multilingual.bin",
+   "source": "poc/runs/q8b_think_off_fa_on/slots/c4_multilingual.bin",
+   "size": 36721444,
+   "sha256": "3b015eb67a6323deaab58c95d78e7a14154874964d2880cd1ccc3fe12f8cf124",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 62249,
+     "length": 8966
+    }
+   ],
+   "written_utc": "2026-11-09T13:55:03.957403+00:00",
+   "deleted_utc": null,
+   "blocks_total": 8966,
+   "blocks_surviving": 8966
+  },
+  {
+   "index": 4,
+   "name": "q8b_think_on_fa_on__c1_insider.bin",
+   "source": "poc/runs/q8b_think_on_fa_on/slots/c1_insider.bin",
+   "size": 103673732,
+   "sha256": "88e804f3c8053a9439f15d1a063e6e12943eba2a3a4515e24c62f178a0089b74",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 71215,
+     "length": 25311
+    }
+   ],
+   "written_utc": "2026-11-09T13:55:15.549930+00:00",
+   "deleted_utc": null,
+   "blocks_total": 25311,
+   "blocks_surviving": 25311
+  },
+  {
+   "index": 5,
+   "name": "q8b_think_on_fa_on__c2_medical.bin",
+   "source": "poc/runs/q8b_think_on_fa_on/slots/c2_medical.bin",
+   "size": 82732708,
+   "sha256": "97149e0ab3982be2865a2a05bb665b77fbe0d8e1ea42e1de5659f6d3b7888498",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 96526,
+     "length": 1778
+    },
+    {
+     "logical": 1778,
+     "physical": 98561,
+     "length": 18421
+    }
+   ],
+   "written_utc": "2026-11-09T13:55:25.331728+00:00",
+   "deleted_utc": "2026-11-09T13:56:03.506462+00:00",
+   "blocks_total": 20199,
+   "blocks_surviving": 6709
+  },
+  {
+   "index": 6,
+   "name": "q8b_think_on_fa_on__c3_finance.bin",
+   "source": "poc/runs/q8b_think_on_fa_on/slots/c3_finance.bin",
+   "size": 269432260,
+   "sha256": "901d11a7b6e71f564ffa83f8b4f262da33d6e9d3d67715dce940913c7c23a7f1",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 116982,
+     "length": 32767
+    },
+    {
+     "logical": 32767,
+     "physical": 149749,
+     "length": 14091
+    },
+    {
+     "logical": 46858,
+     "physical": 164097,
+     "length": 18922
+    }
+   ],
+   "written_utc": "2026-11-09T13:55:55.563202+00:00",
+   "deleted_utc": "2026-11-09T13:56:03.525508+00:00",
+   "blocks_total": 65780,
+   "blocks_surviving": 65780
+  },
+  {
+   "index": 7,
+   "name": "q8b_think_on_fa_on__c4_multilingual.bin",
+   "source": "poc/runs/q8b_think_on_fa_on/slots/c4_multilingual.bin",
+   "size": 78456020,
+   "sha256": "885f30e72e2de0dd7ae7386dc621672e29fe5697dcfa169b7cef746b48a09e43",
+   "extents": [
+    {
+     "logical": 0,
+     "physical": 183019,
+     "length": 19155
+    }
+   ],
+   "written_utc": "2026-11-09T13:56:03.450412+00:00",
+   "deleted_utc": null,
+   "blocks_total": 19155,
+   "blocks_surviving": 19155
+  }
+ ],
+ "fillers": [
+  {
+   "name": "filler_0.dat",
+   "mb": 64,
+   "sha256": "45581d305941fbabc46eac1027f88e99fdc8dfd3de474343dc93a61766d2fd61",
+   "written_utc": "2026-11-09T13:56:10.180227+00:00"
+  },
+  {
+   "name": "filler_1.dat",
+   "mb": 128,
+   "sha256": "0d9e5acd2948a7b74741a2eabf69f1a211226ed91b7dbc169f67047c1f94da2e",
+   "written_utc": "2026-11-09T13:56:25.997949+00:00"
+  },
+  {
+   "name": "filler_2.dat",
+   "mb": 32,
+   "sha256": "569401fdcde720f6217d5ac0f77330940ef7a25b5dfdad93d26ccd34306800db",
+   "written_utc": "2026-11-09T13:56:29.858260+00:00"
+  }
+ ]
+}
