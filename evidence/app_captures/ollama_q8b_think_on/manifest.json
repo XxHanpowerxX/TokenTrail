@@ -1,0 +1,31 @@
+{
+ "engine": "ollama",
+ "model": "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M",
+ "config": "ollama_q8b_think_on",
+ "thinking": "on",
+ "ctx": 4096,
+ "max_tokens": 2048,
+ "created_utc": "2026-11-09T14:28:14.304504+00:00",
+ "host": {
+  "platform": "Windows-11-10.0.26200-SP0"
+ },
+ "runner": {
+  "ProcessId": 14244,
+  "Name": "llama-server.exe",
+  "CommandLine": "C:\\Users\\User\\AppData\\Local\\Programs\\Ollama\\lib\\ollama\\llama-server.exe --model C:\\Users\\User\\.ollama\\models\\blobs\\sha256-d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785 --port 13440 --host 127.0.0.1 --no-webui --offline -c 4096 -np 1 --log-verbosity 4 --no-log-prefix --no-log-timestamps --no-jinja --chat-template chatml --load-mode none --flash-attn auto -b 512 -ub 512 -ngl 0 --context-shift --keep 4",
+  "WorkingSetSize": 7613734912
+ },
+ "dump": {
+  "file": "runner.dmp",
+  "t_dump": "2026-11-09T14:28:05.421658+00:00",
+  "size": 7614083991,
+  "sha256": "0204449a130896d5f11164b7c6e22a3cc175642da42a9d5bfca2931041f56b92",
+  "open_chat": "c4_multilingual"
+ },
+ "ground_truth": {
+  "c1_insider.json": "936446376e54ee6e7042555120ed50628abce3e785c254a0160843f97e3ca484",
+  "c2_medical.json": "213ea1d69d4b600f984357f33a2add3179f443c8e471ed8024f8cc6485cde1fe",
+  "c3_finance.json": "fd90bb85b1a3953b6d03e63225301e01ca261fac6259b566593c7f26c0b4f561",
+  "c4_multilingual.json": "52a4480c4fe9b3645b584ce02a4799a9784e42e74bd789f95745a4ff1c8f7157"
+ }
+}
