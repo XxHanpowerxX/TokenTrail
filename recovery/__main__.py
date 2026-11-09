@@ -5,6 +5,7 @@ import json
 import os
 import sys
 
+import numpy as np
 from e1_transcript import render, transcript
 from tt_common import Model, sha256_file
 
@@ -17,6 +18,7 @@ from recovery.fingerprint import (
     select,
     tables_path,
 )
+from recovery.keycheck import key_check
 from recovery.render import report, transcript_ids
 from recovery.slots import invert_file
 from recovery.verdicts import resolve_with_e1, status_counts
@@ -60,9 +62,26 @@ def main(argv: list[str] | None = None) -> int:
         r = resolve_with_e1(r, r.state["tokens"])
     print(f"cells={len(r.ids)} cache={r.v_type} {status_counts(r)} min margin={r.margin.min():.3f}")
     print(render(transcript(*transcript_ids(m, r))))
-    if sel["label"] != EXACT:
+    checks = None
+    if sel["label"] == EXACT:  # the cutoffs hold for the file that made the slot only
+        e2 = np.full(int(r.pos.max()) + 1, -1)
+        e2[r.pos] = r.ids
+        checks = {}
+        for name, ids in (("E2 tokens", e2), ("tokens[]", r.state["tokens"])):
+            n, bad = key_check(m, r.state, ids)
+            checks[name] = {"checked": n, "failed_pos": bad}
+            print(f"key check, {name}: {n - len(bad)} of {n} cells consistent with the cache")
+        bad = checks["tokens[]"]["failed_pos"]
+        if bad:
+            print(
+                f"WARNING: tokens[] disagrees with the KV cache at {len(bad)} positions "
+                f"({', '.join(map(str, bad[:20]))}{' ...' if len(bad) > 20 else ''}). "
+                "tokens[] may have been edited; the E2 transcript above is from the cache."
+            )
+    else:
+        print("key check skipped: its cutoffs hold only for the file that made the slot")
         print(warning)  # repeated after the transcript, where it is read
-    _write(a.json, {**out, **report(r)})
+    _write(a.json, {**out, **report(r), "key_check": checks})
     return 0
 
 
