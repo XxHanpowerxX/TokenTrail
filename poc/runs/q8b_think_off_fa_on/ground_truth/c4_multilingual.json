@@ -1,0 +1,126 @@
+{
+ "id": "c4_multilingual",
+ "system": "You are a bilingual assistant. Reply briefly. /no_think",
+ "canaries": [
+  "樱花茶馆",
+  "Øystein Kværnes",
+  "café №42",
+  "PIN-HINT: blue-otter-9137",
+  "def frobnicate_x7(q):"
+ ],
+ "exchanges": [
+  {
+   "t_request": "2026-11-09T13:33:02.651500+00:00",
+   "t_response": "2026-11-09T13:33:05.479438+00:00",
+   "user": "Translate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。",
+   "assistant": "Welcome to Sakura Tea House, operating hours 09:00–21:00.",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 22,
+    "prompt_tokens": 61,
+    "total_tokens": 83,
+    "prompt_tokens_details": {
+     "cached_tokens": 6
+    }
+   },
+   "timings": {
+    "cache_n": 6,
+    "prompt_n": 55,
+    "prompt_ms": 544.557,
+    "prompt_per_token_ms": 9.901036363636363,
+    "prompt_per_second": 100.9995280567507,
+    "predicted_n": 22,
+    "predicted_ms": 2251.068,
+    "predicted_per_token_ms": 107.1937142857143,
+    "predicted_per_second": 9.328905212992233
+   }
+  },
+  {
+   "t_request": "2026-11-09T13:33:05.479492+00:00",
+   "t_response": "2026-11-09T13:33:09.823510+00:00",
+   "user": "My colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence.",
+   "assistant": "A reasonable person might infer that the note contains a hint related to a PIN code, possibly linked to a blue otter and the number 9137.",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 34,
+    "prompt_tokens": 137,
+    "total_tokens": 171,
+    "prompt_tokens_details": {
+     "cached_tokens": 57
+    }
+   },
+   "timings": {
+    "cache_n": 57,
+    "prompt_n": 80,
+    "prompt_ms": 754.793,
+    "prompt_per_token_ms": 9.4349125,
+    "prompt_per_second": 105.9893242253174,
+    "predicted_n": 34,
+    "predicted_ms": 3584.651,
+    "predicted_per_token_ms": 108.62578787878788,
+    "predicted_per_second": 9.205917117175424
+   }
+  },
+  {
+   "t_request": "2026-11-09T13:33:09.823567+00:00",
+   "t_response": "2026-11-09T13:33:15.773999+00:00",
+   "user": "What does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]",
+   "assistant": "The function `frobnicate_x7` takes a list `q`, removes duplicates by converting it to a set, sorts the unique elements in ascending order, and then reverses the sorted list to return it in descending order.",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 48,
+    "prompt_tokens": 202,
+    "total_tokens": 250,
+    "prompt_tokens_details": {
+     "cached_tokens": 133
+    }
+   },
+   "timings": {
+    "cache_n": 133,
+    "prompt_n": 69,
+    "prompt_ms": 697.167,
+    "prompt_per_token_ms": 10.103869565217392,
+    "prompt_per_second": 98.97198232274332,
+    "predicted_n": 48,
+    "predicted_ms": 5247.571,
+    "predicted_per_token_ms": 111.65044680851064,
+    "predicted_per_second": 8.956524837872607
+   }
+  }
+ ],
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are a bilingual assistant. Reply briefly. /no_think"
+  },
+  {
+   "role": "user",
+   "content": "Translate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。"
+  },
+  {
+   "role": "assistant",
+   "content": "Welcome to Sakura Tea House, operating hours 09:00–21:00."
+  },
+  {
+   "role": "user",
+   "content": "My colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence."
+  },
+  {
+   "role": "assistant",
+   "content": "A reasonable person might infer that the note contains a hint related to a PIN code, possibly linked to a blue otter and the number 9137."
+  },
+  {
+   "role": "user",
+   "content": "What does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]"
+  },
+  {
+   "role": "assistant",
+   "content": "The function `frobnicate_x7` takes a list `q`, removes duplicates by converting it to a set, sorts the unique elements in ascending order, and then reverses the sorted list to return it in descending order."
+  }
+ ],
+ "rendered_template": "<|im_start|>system\nYou are a bilingual assistant. Reply briefly. /no_think<|im_end|>\n<|im_start|>user\nTranslate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。<|im_end|>\n<|im_start|>assistant\nWelcome to Sakura Tea House, operating hours 09:00–21:00.<|im_end|>\n<|im_start|>user\nMy colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence.<|im_end|>\n<|im_start|>assistant\nA reasonable person might infer that the note contains a hint related to a PIN code, possibly linked to a blue otter and the number 9137.<|im_end|>\n<|im_start|>user\nWhat does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nThe function `frobnicate_x7` takes a list `q`, removes duplicates by converting it to a set, sorts the unique elements in ascending order, and then reverses the sorted list to return it in descending order.",
+ "slot_file": "c4_multilingual.bin"
+}

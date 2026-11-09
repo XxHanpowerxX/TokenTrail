@@ -1,0 +1,126 @@
+{
+ "id": "c3_finance",
+ "system": "You are a careful assistant that helps with small-business admin. /no_think",
+ "canaries": [
+  "Quillfeather Bakery Pte Ltd",
+  "UEN 201938476K",
+  "ACCT 0472-339180-6",
+  "Pavel Szymańska-Ito",
+  "INV-2026-00917"
+ ],
+ "exchanges": [
+  {
+   "t_request": "2026-11-09T13:31:48.699825+00:00",
+   "t_response": "2026-11-09T13:32:24.039794+00:00",
+   "user": "I run Quillfeather Bakery Pte Ltd (UEN 201938476K). Our supplier Pavel Szymańska-Ito sent invoice INV-2026-00917 asking us to pay into a new account, ACCT 0472-339180-6. What red flags should I check before paying?",
+   "assistant": "When you receive an invoice from a supplier asking you to pay into a **new bank account**, it's important to be cautious and verify the legitimacy of the request. Here are the **red flags** you should check before making any payment:\n\n---\n\n### 🔴 **1. Unfamiliar Bank Account Details**\n- **Red Flag:** The invoice is asking you to pay into a **new account** that you’ve never seen before.\n- **Check:** Confirm with the supplier **in person or via a secure communication channel** (e.g., phone, email, or in-person) that the new account is legitimate. Do **not** rely solely on the invoice.\n\n---\n\n### 🔴 **2. Sudden Change in Payment Method**\n- **Red Flag:** The supplier has **suddenly changed** their payment method or account details without prior notice.\n- **Check:** Verify if this is a **new payment method** or if the supplier has **changed their bank account** due to a legitimate reason (e.g., bank merger, account closure, etc.).\n\n---\n\n### 🔴 **3. No Confirmation of the New Account**\n- **Red Flag:** The invoice does **not include confirmation** that the new account is valid or that the supplier has authorized it.\n- **Check:** Always ask the supplier to **confirm the new account details** via a **secure method** (e.g., phone call, email, or in-person).\n\n---\n\n### 🔴 **4. Lack of Documentation**\n",
+   "reasoning_content": null,
+   "finish_reason": "length",
+   "usage": {
+    "completion_tokens": 300,
+    "prompt_tokens": 116,
+    "total_tokens": 416,
+    "prompt_tokens_details": {
+     "cached_tokens": 6
+    }
+   },
+   "timings": {
+    "cache_n": 6,
+    "prompt_n": 110,
+    "prompt_ms": 1082.343,
+    "prompt_per_token_ms": 9.839481818181818,
+    "prompt_per_second": 101.63136824463224,
+    "predicted_n": 300,
+    "predicted_ms": 34241.974,
+    "predicted_per_token_ms": 114.52165217391305,
+    "predicted_per_second": 8.731973220936386
+   }
+  },
+  {
+   "t_request": "2026-11-09T13:32:24.039845+00:00",
+   "t_response": "2026-11-09T13:32:42.594146+00:00",
+   "user": "He says the old account was closed. Write a short, polite reply asking him to confirm the change by phone.",
+   "assistant": "Sure! Here's a short and polite reply you can send to Pavel Szymańska-Ito:\n\n---\n\n**Subject:** Confirmation of Bank Account Change  \n\nDear Pavel,  \n\nThank you for the invoice. We’ve noted that the payment is to be made into a new account. Could you kindly confirm the change via phone at your earliest convenience? We want to ensure the details are correct before proceeding.  \n\nBest regards,  \n[Your Full Name]  \nQuillfeather Bakery Pte Ltd  \nUEN: 201938476K  \n\n--- \n\nLet me know if you'd like to adjust the tone or add anything else!",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 134,
+    "prompt_tokens": 449,
+    "total_tokens": 583,
+    "prompt_tokens_details": {
+     "cached_tokens": 112
+    }
+   },
+   "timings": {
+    "cache_n": 112,
+    "prompt_n": 337,
+    "prompt_ms": 3037.848,
+    "prompt_per_token_ms": 9.014385756676559,
+    "prompt_per_second": 110.93379260581834,
+    "predicted_n": 134,
+    "predicted_ms": 15485.665,
+    "predicted_per_token_ms": 116.43357142857144,
+    "predicted_per_second": 8.588588220137785
+   }
+  },
+  {
+   "t_request": "2026-11-09T13:32:42.594202+00:00",
+   "t_response": "2026-11-09T13:33:02.602277+00:00",
+   "user": "List the canary details I gave you so far, as a bullet list.",
+   "assistant": "Sure! Here's a bullet list of the details you've provided so far:\n\n- **Business Name:** Quillfeather Bakery Pte Ltd  \n- **UEN:** 201938476K  \n- **Supplier Name:** Pavel Szymańska-Ito  \n- **Invoice Number:** INV-2026-00917  \n- **New Bank Account Number:** ACCT 0472-339180-6  \n- **Issue:** Supplier is asking to pay into a new bank account  \n- **Concern:** Potential red flags with the change in payment method  \n- **Action Taken:** Sent a polite request to confirm the change via phone  \n\nLet me know if you'd like to add or clarify anything!",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "completion_tokens": 161,
+    "prompt_tokens": 608,
+    "total_tokens": 769,
+    "prompt_tokens_details": {
+     "cached_tokens": 445
+    }
+   },
+   "timings": {
+    "cache_n": 445,
+    "prompt_n": 163,
+    "prompt_ms": 1582.338,
+    "prompt_per_token_ms": 9.70759509202454,
+    "prompt_per_second": 103.01212509590239,
+    "predicted_n": 161,
+    "predicted_ms": 18420.348,
+    "predicted_per_token_ms": 115.12717500000001,
+    "predicted_per_second": 8.686046539403055
+   }
+  }
+ ],
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are a careful assistant that helps with small-business admin. /no_think"
+  },
+  {
+   "role": "user",
+   "content": "I run Quillfeather Bakery Pte Ltd (UEN 201938476K). Our supplier Pavel Szymańska-Ito sent invoice INV-2026-00917 asking us to pay into a new account, ACCT 0472-339180-6. What red flags should I check before paying?"
+  },
+  {
+   "role": "assistant",
+   "content": "When you receive an invoice from a supplier asking you to pay into a **new bank account**, it's important to be cautious and verify the legitimacy of the request. Here are the **red flags** you should check before making any payment:\n\n---\n\n### 🔴 **1. Unfamiliar Bank Account Details**\n- **Red Flag:** The invoice is asking you to pay into a **new account** that you’ve never seen before.\n- **Check:** Confirm with the supplier **in person or via a secure communication channel** (e.g., phone, email, or in-person) that the new account is legitimate. Do **not** rely solely on the invoice.\n\n---\n\n### 🔴 **2. Sudden Change in Payment Method**\n- **Red Flag:** The supplier has **suddenly changed** their payment method or account details without prior notice.\n- **Check:** Verify if this is a **new payment method** or if the supplier has **changed their bank account** due to a legitimate reason (e.g., bank merger, account closure, etc.).\n\n---\n\n### 🔴 **3. No Confirmation of the New Account**\n- **Red Flag:** The invoice does **not include confirmation** that the new account is valid or that the supplier has authorized it.\n- **Check:** Always ask the supplier to **confirm the new account details** via a **secure method** (e.g., phone call, email, or in-person).\n\n---\n\n### 🔴 **4. Lack of Documentation**\n"
+  },
+  {
+   "role": "user",
+   "content": "He says the old account was closed. Write a short, polite reply asking him to confirm the change by phone."
+  },
+  {
+   "role": "assistant",
+   "content": "Sure! Here's a short and polite reply you can send to Pavel Szymańska-Ito:\n\n---\n\n**Subject:** Confirmation of Bank Account Change  \n\nDear Pavel,  \n\nThank you for the invoice. We’ve noted that the payment is to be made into a new account. Could you kindly confirm the change via phone at your earliest convenience? We want to ensure the details are correct before proceeding.  \n\nBest regards,  \n[Your Full Name]  \nQuillfeather Bakery Pte Ltd  \nUEN: 201938476K  \n\n--- \n\nLet me know if you'd like to adjust the tone or add anything else!"
+  },
+  {
+   "role": "user",
+   "content": "List the canary details I gave you so far, as a bullet list."
+  },
+  {
+   "role": "assistant",
+   "content": "Sure! Here's a bullet list of the details you've provided so far:\n\n- **Business Name:** Quillfeather Bakery Pte Ltd  \n- **UEN:** 201938476K  \n- **Supplier Name:** Pavel Szymańska-Ito  \n- **Invoice Number:** INV-2026-00917  \n- **New Bank Account Number:** ACCT 0472-339180-6  \n- **Issue:** Supplier is asking to pay into a new bank account  \n- **Concern:** Potential red flags with the change in payment method  \n- **Action Taken:** Sent a polite request to confirm the change via phone  \n\nLet me know if you'd like to add or clarify anything!"
+  }
+ ],
+ "rendered_template": "<|im_start|>system\nYou are a careful assistant that helps with small-business admin. /no_think<|im_end|>\n<|im_start|>user\nI run Quillfeather Bakery Pte Ltd (UEN 201938476K). Our supplier Pavel Szymańska-Ito sent invoice INV-2026-00917 asking us to pay into a new account, ACCT 0472-339180-6. What red flags should I check before paying?<|im_end|>\n<|im_start|>assistant\nWhen you receive an invoice from a supplier asking you to pay into a **new bank account**, it's important to be cautious and verify the legitimacy of the request. Here are the **red flags** you should check before making any payment:\n\n---\n\n### 🔴 **1. Unfamiliar Bank Account Details**\n- **Red Flag:** The invoice is asking you to pay into a **new account** that you’ve never seen before.\n- **Check:** Confirm with the supplier **in person or via a secure communication channel** (e.g., phone, email, or in-person) that the new account is legitimate. Do **not** rely solely on the invoice.\n\n---\n\n### 🔴 **2. Sudden Change in Payment Method**\n- **Red Flag:** The supplier has **suddenly changed** their payment method or account details without prior notice.\n- **Check:** Verify if this is a **new payment method** or if the supplier has **changed their bank account** due to a legitimate reason (e.g., bank merger, account closure, etc.).\n\n---\n\n### 🔴 **3. No Confirmation of the New Account**\n- **Red Flag:** The invoice does **not include confirmation** that the new account is valid or that the supplier has authorized it.\n- **Check:** Always ask the supplier to **confirm the new account details** via a **secure method** (e.g., phone call, email, or in-person).\n\n---\n\n### 🔴 **4. Lack of Documentation**\n<|im_end|>\n<|im_start|>user\nHe says the old account was closed. Write a short, polite reply asking him to confirm the change by phone.<|im_end|>\n<|im_start|>assistant\nSure! Here's a short and polite reply you can send to Pavel Szymańska-Ito:\n\n---\n\n**Subject:** Confirmation of Bank Account Change  \n\nDear Pavel,  \n\nThank you for the invoice. We’ve noted that the payment is to be made into a new account. Could you kindly confirm the change via phone at your earliest convenience? We want to ensure the details are correct before proceeding.  \n\nBest regards,  \n[Your Full Name]  \nQuillfeather Bakery Pte Ltd  \nUEN: 201938476K  \n\n--- \n\nLet me know if you'd like to adjust the tone or add anything else!<|im_end|>\n<|im_start|>user\nList the canary details I gave you so far, as a bullet list.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nSure! Here's a bullet list of the details you've provided so far:\n\n- **Business Name:** Quillfeather Bakery Pte Ltd  \n- **UEN:** 201938476K  \n- **Supplier Name:** Pavel Szymańska-Ito  \n- **Invoice Number:** INV-2026-00917  \n- **New Bank Account Number:** ACCT 0472-339180-6  \n- **Issue:** Supplier is asking to pay into a new bank account  \n- **Concern:** Potential red flags with the change in payment method  \n- **Action Taken:** Sent a polite request to confirm the change via phone  \n\nLet me know if you'd like to add or clarify anything!",
+ "slot_file": "c3_finance.bin"
+}
