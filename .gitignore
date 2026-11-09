@@ -53,6 +53,8 @@ poc/work/
 *.img
 *.E01
 *.aff4
+# Examiner cases written by tokentrail (manifests, carved slots, transcripts)
+/case/
 
 # ---------------------------------------------------------------- Logs
 # Run logs under poc/runs are kept: their hashes are recorded in manifest.json.
