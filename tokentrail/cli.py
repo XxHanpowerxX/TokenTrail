@@ -1,7 +1,7 @@
 """Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
-recover  E1 (header + tokens[]) where ids are stored, cross-checked by E2; E2 (layer-0 V only) where not
+recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared
 report   examiner report: <case>/<case id>.html
 """
 
@@ -57,6 +57,8 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
                 it["extraction"]["n_token_ids"] = len(tk["ids"])
             except ValueError as e:
                 it["notes"].append(f"token words not decodable: {e}")
+    if man["mode"] == "image-carve":
+        _exact_lengths(case, man, src)
     meta = case.meta()
     examiner = " ".join(x for x in (first_name.strip(), last_name.strip()) if x) or meta["examiner"]
     man.update(ingest=label, case_id=meta["case_id"], examiner=examiner, tool_version=VERSION,
@@ -77,6 +79,60 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
                   for it in man["items"]],
     })
     return man
+
+
+def _carver():
+    """scripts/carve_and_verify.py (exact slot lengths), importable from the repo and the .exe."""
+    scripts = str(HOME / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import carve_and_verify
+
+    return carve_and_verify
+
+
+def _exact_lengths(case: Case, man: dict, src: Path) -> None:
+    """Cut each carved ggsq slot at its exact end, found by walking its layout (header, tokens[],
+    cells, every layer's K and V). A slot whose KV cache is cut or overwritten keeps the region up to
+    the next signature, so E2 can still use its complete layer-0 rows. Signature hits inside an
+    already carved slot are dropped."""
+    import mmap
+
+    carver = _carver()
+    slots = sorted((it for it in man["items"] if it["kind"] == "llama_slot" and it["carved_path"]),
+                   key=lambda it: it["offset"])
+    covered_until, drop = -1, set()
+    with open(src, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+        for it in slots:
+            if it["offset"] < covered_until:
+                drop.add(it["id"])
+                continue
+            info = carver.measure_ggsq_slot(mm, it["offset"])
+            if info is None:
+                it["notes"].append("slot structure not valid (version, sizes); kept to the next signature")
+                continue
+            path = case.root / it["carved_path"]
+            it["kv_intact"] = info["kv_intact"]
+            if info["kv_intact"]:
+                os.truncate(path, info["size"])
+                it["size"], it["exact_length"] = info["size"], True
+                covered_until = info["end_offset"]
+            else:
+                it["exact_length"] = False
+                it["notes"].append(f"KV cache cut or overwritten ({info['truncation_reason']}); "
+                                   "kept to the next signature for E2")
+            it["carved_sha256"] = sha256_file(path)
+    if drop:
+        for it in slots:
+            if it["id"] in drop:  # our own carved copy, not evidence
+                (case.root / it["carved_path"]).unlink(missing_ok=True)
+        man["items"] = [it for it in man["items"] if it["id"] not in drop]
+        man["dropped_inside_slots"] = sorted(drop)
+        man["item_count"] = len(man["items"])
+        counts = {}
+        for it in man["items"]:
+            counts[it["kind"]] = counts.get(it["kind"], 0) + 1
+        man["counts_by_kind"] = counts
 
 
 def cmd_ingest(a) -> int:
@@ -117,14 +173,54 @@ def models_in_case(case: Case) -> list[str]:
             if it["kind"] == "gguf_model" and it["discovered_via"] == "filesystem"]
 
 
-def recover(case: Case, model_path: str, *, items: list[str] | None = None, method: str = "auto",
-            cross_check: bool = True, cache: str | None = None, echo=print) -> list[dict]:
-    """Recover a transcript for each slot item. Returns one summary per item.
+def model_candidates(case: Case, models: list[str] | str | None) -> list[str]:
+    """Return the GGUF files to check a slot against: those given (files or folders) and the ones
+    ingest found in the evidence, without duplicates."""
+    from recovery.fingerprint import model_files
 
-    E1 reads only the header and tokens[] and looks each id up in the vocabulary. E2 ignores
-    tokens[] and matches layer 0's V rows (all other layers are skipped) against the model's table.
-    auto: E1 when tokens[] holds ids, else E2. With cross_check, a slot recovered by E1 is also run
-    through E2 and every position where tokens[] disagrees with the KV cache is flagged.
+    given = [models] if isinstance(models, str) else list(models or [])
+    out = []
+    for p in [f for g in given for f in model_files(g)] + models_in_case(case):
+        p = os.path.abspath(p)
+        if p not in out and os.path.isfile(p):
+            out.append(p)
+    return out
+
+
+def check_model(slot: Path, candidates: list[str], allow_same_model: bool) -> dict:
+    """Name the model file that made the slot (recovery/fingerprint.py). Returns {path, label,
+    verified, warning, v_gap, k_gap, tokens_from, reason}; raises NoModelMatch to refuse."""
+    from recovery.fingerprint import EXACT, NoModelMatch, fingerprint, select
+
+    try:
+        fp = fingerprint(str(slot), candidates)
+        try:
+            best, warning = select(fp, allow_same_model)
+        except NoModelMatch:  # tokens[] may be edited: name the model from the KV cache alone
+            fp = fingerprint(str(slot), candidates, use_tokens=False)
+            best, warning = select(fp, allow_same_model)
+    except NoModelMatch:
+        raise
+    except Exception as e:  # a session file (ggsn) or a damaged slot cannot be fingerprinted
+        if len(candidates) != 1:
+            raise NoModelMatch(f"the model check cannot read this slot ({type(e).__name__}: {e}); "
+                               "give the one model file to use") from None
+        return {"path": candidates[0], "label": "not checked", "verified": False,
+                "warning": f"model not checked: {type(e).__name__}: {e}", "reason": str(e)}
+    return {"path": best["path"], "label": best["label"], "verified": best["label"] == EXACT,
+            "warning": warning, "v_gap": best.get("v_gap"), "k_gap": best.get("k_gap"),
+            "tokens_from": best.get("tokens_from")}
+
+
+def recover(case: Case, models: list[str] | str | None = None, *, items: list[str] | None = None,
+            method: str = "both", allow_same_model: bool = False, cache: str | None = None,
+            echo=print) -> list[dict]:
+    """Recover each slot item with E1 and E2, two separate methods. Returns one summary per item.
+
+    The model file is named first by the fingerprint (recovery/fingerprint.py); a file that did not
+    make the slot is refused. E1 reads only tokens[] and the GGUF vocabulary. E2 ignores tokens[]
+    and matches layer 0's V rows (K rows: a consistency check) against a table from the GGUF
+    weights. method "both" runs each that has data; where both succeed they are compared.
     """
     case.require()
     todo = [it for it in case.items() if it["kind"] in SLOT_KINDS and (not items or it["id"] in items)]
@@ -132,114 +228,163 @@ def recover(case: Case, model_path: str, *, items: list[str] | None = None, meth
         raise SystemExit("no slot or session items in this case" + (" with those ids" if items else ""))
 
     import recovery  # noqa: F401  (puts poc/src on sys.path)
-    from e1_transcript import render, transcript
-    from tt_common import Model
+    import recovery.fingerprint
 
-    from tokentrail.layer0 import read_tokens
+    # V tables in work/engine_tables/ next to the repo or the .exe (not the .exe's temporary folder)
+    recovery.fingerprint.TABLES_DIR = str(HOME / "work" / "engine_tables")
+    candidates = model_candidates(case, models)
+    if not candidates:
+        raise SystemExit("no model file: give a .gguf file or a folder of them")
+    loaded = {}  # path -> (Model, sha256)
 
-    model_path = os.path.abspath(model_path)
-    m = Model(model_path)
-    model = {"path": model_path, "sha256": sha256_file(model_path), "fingerprint": m.fingerprint()}
-    cache = cache or str(HOME / "work" / f"{Path(model_path).stem}_engine_tables.npz")
-    tables = []  # loaded once, on first E2
+    def model(path):
+        from tt_common import Model
 
-    def e2(path):
-        from recovery.engine_table import load
-        from recovery.slots import invert_state
-
-        from tokentrail.layer0 import read_layer0_v
-
-        if not tables:
-            tables.append(load(m, cache))
-        st = read_layer0_v(path)
-        return invert_state(tables[0], st), st
+        if path not in loaded:
+            loaded[path] = (Model(path), sha256_file(path))
+        return loaded[path]
 
     done = []
     for it in todo:
         res = {"item": it["id"], "kind": it["kind"], "source": it["source"],
                "discovered_via": it["discovered_via"], "offset": it["offset"], "mtime": it.get("mtime"),
-               "item_sha256": it["sha256"], "model": model, "recovered_utc": utc_now(),
-               "tool_version": VERSION}
+               "item_sha256": it["sha256"], "recovered_utc": utc_now(), "tool_version": VERSION}
         ok, got = _verify(case, it)
         res["hash_verified"] = ok
         path = _slot_path(case, it)
         try:
             if not ok:
                 raise RuntimeError(f"hash check failed ({got}); evidence changed since ingest")
-            tk = read_tokens(path)
-            res["token_format"], ids = tk["format"], tk["ids"]
-            res["e1_read_bytes"] = tk["read_bytes"]
-            how = method if method != "auto" else ("e1" if ids else "e2")
-            if how == "e1":
-                if not ids:
-                    raise RuntimeError("tokens[] holds no ids; use method e2")
-                bad = [t for t in ids if not 0 <= t < m.n_vocab]
-                if bad:
-                    raise RuntimeError(f"{len(bad)} token ids outside the model vocabulary: wrong model?")
-                turns = transcript(m, ids)
-            else:
-                r, st = e2(path)
-                turns = _e2_turns(m, r, transcript)
-                res["e2"] = _e2_summary(r, st)
-            res.update(status="ok", method=how, n_tokens=len(ids), turns=turns, text=render(turns))
-            if how == "e1" and cross_check:
-                try:
-                    r, st = e2(path)
-                    res["cross_check"] = compare(r, ids)
-                    for d in res["cross_check"]["differences"]:
-                        d["stored_text"] = _piece(m, d["stored"])
-                        d["kv_text"] = [_piece(m, t) for t in d["kv"]]
-                    res["e2"] = _e2_summary(r, st)
-                    if res["cross_check"]["disagree"]:
-                        res["e2_turns"] = _e2_turns(m, r, transcript)
-                        res["e2_text"] = render(res["e2_turns"])
-                except Exception as e:
-                    res["cross_check"] = {"status": "not possible", "reason": f"{type(e).__name__}: {e}"}
-        except Exception as e:  # one bad item must not stop the rest
+            fp = check_model(path, candidates, allow_same_model)
+            m, sha = model(fp["path"])
+            res["model"] = {"path": fp["path"], "sha256": sha, "fingerprint": m.fingerprint(), "check": fp}
+            if method in ("both", "e1"):
+                res["e1"] = run_e1(m, path)
+            if method in ("both", "e2"):
+                res["e2"] = run_e2(m, sha, path, cache)
+            e1, e2 = res.get("e1", {}), res.get("e2", {})
+            if e1.get("status") == "ok" and e2.get("status") == "ok":
+                res["comparison"] = compare(m, e2.pop("_verdicts"), e1["ids"])
+            e2.pop("_verdicts", None)
+            shown = "e1" if e1.get("status") == "ok" else "e2" if e2.get("status") == "ok" else None
+            if shown is None:
+                raise RuntimeError("; ".join(f"{k.upper()}: {res[k]['error']}" for k in ("e1", "e2")
+                                             if k in res and res[k].get("error")) or "nothing to recover")
+            res.update(status="ok", shown=shown, turns=res[shown]["turns"], text=res[shown]["text"])
+        except Exception as e:  # one bad item (or a refused model) must not stop the rest
             res.update(status="failed", error=f"{type(e).__name__}: {e}")
+        res.get("e1", {}).pop("ids", None)  # the ids are in the manifest
         out = case.root / "recovered" / f"{it['id']}.json"
         write_json(out, res)
         if res["status"] == "ok":
             out.with_suffix(".txt").write_text(res["text"], encoding="utf-8")
-        cc = res.get("cross_check")
-        note = ""
-        if cc:
-            note = (f"  cross-check: {cc['disagree']} of {cc['compared']} positions disagree"
-                    if cc.get("status") == "done" else f"  cross-check not possible ({cc['reason']})")
-        echo(f"{it['id']:20s} {res['status']:7s} "
-             + (res["method"].upper() + note if res["status"] == "ok" else res["error"]))
-        done.append({"item": it["id"], "status": res["status"], "method": res.get("method"),
-                     "error": res.get("error"), "hash_verified": ok,
-                     "cross_check_disagree": (cc or {}).get("disagree"), "output_sha256": sha256_file(out)})
-    case.log("recover", {"model": {k: model[k] for k in ("path", "sha256")}, "items": done})
+        echo(_line(res))
+        cmp_ = res.get("comparison") or {}
+        done.append({"item": it["id"], "status": res["status"], "error": res.get("error"),
+                     "e1": res.get("e1", {}).get("status"), "e2": res.get("e2", {}).get("status"),
+                     "model": (res.get("model") or {}).get("path"), "hash_verified": ok,
+                     "disagree": cmp_.get("disagree"), "output_sha256": sha256_file(out)})
+    case.log("recover", {"candidates": candidates, "method": method,
+                         "allow_same_model": allow_same_model, "items": done})
     return done
 
 
-def _piece(m, t: int) -> str:
-    from tt_common import token_bytes
+def _line(res: dict) -> str:
+    """One console line per item."""
+    if res["status"] != "ok":
+        return f"{res['item']:20s} failed  {res['error']}"
+    parts = []
+    for k in ("e1", "e2"):
+        r = res.get(k)
+        if r:
+            cut = " (cut short)" if r.get("truncated") else ""
+            parts.append(f"{k.upper()} {r['status']}{cut}")
+    c = res.get("comparison")
+    if c:
+        parts.append(f"E1 vs E2: {c['disagree']} of {c['compared']} positions differ")
+    w = res["model"]["check"].get("warning")
+    return f"{res['item']:20s} ok      " + " | ".join(parts) + (f"  [{w}]" if w else "")
 
-    return token_bytes(m, t).decode("utf-8", "replace")
+
+def run_e1(m, path: Path) -> dict:
+    """E1: tokens[] only, each id looked up in the GGUF vocabulary."""
+    from e1_transcript import render, transcript
+
+    from tokentrail.layer0 import read_tokens
+
+    try:
+        tk = read_tokens(path)
+        ids = tk["ids"]
+        out = {"token_format": tk["format"], "n_tokens": len(ids), "read_bytes": tk["read_bytes"],
+               "truncated": tk["truncated"]}
+        if not ids:
+            return dict(out, status="no data", error="tokens[] holds no ids")
+        bad = [t for t in ids if not 0 <= t < m.n_vocab]
+        if bad:
+            return dict(out, status="failed", error=f"{len(bad)} token ids outside the vocabulary")
+        turns = transcript(m, ids)
+        return dict(out, status="ok", ids=ids, turns=turns, text=render(turns))
+    except Exception as e:
+        return {"status": "failed", "error": f"{type(e).__name__}: {e}"}
 
 
-def _e2_turns(m, r, transcript):
-    from recovery.render import transcript_ids
+def run_e2(m, sha: str, path: Path, cache: str | None) -> dict:
+    """E2: layer-0 KV only; V rows matched to the model's table, K rows recomputed as a check."""
+    from e1_transcript import render, transcript
+    from recovery.engine_table import load
+    from recovery.fingerprint import tables_path
+    from recovery.render import report, transcript_ids
+    from recovery.slots import invert_state
 
-    return transcript(*transcript_ids(m, r))
+    from tokentrail.layer0 import read_layer0
+
+    try:
+        st = read_layer0(path)
+        r = invert_state(load(m, cache or tables_path(sha), sha), st)
+        turns = transcript(*transcript_ids(m, r))
+        return dict(report(r), status="ok", turns=turns, text=render(turns), _verdicts=r,
+                    read_bytes=st["read_bytes"], file_size=st["file_size"],
+                    cells_total=st["cells_total"], cells_read=st["cells_read"],
+                    truncated=st["truncated"], k_check=k_check(m, r, st["streams"][0]))
+    except Exception as e:
+        return {"status": "failed", "error": f"{type(e).__name__}: {e}"}
 
 
-def _e2_summary(r, st) -> dict:
-    from recovery.render import report
+def k_check(m, r, stream: dict) -> dict:
+    """Recompute layer-0 K for each confident cell's token and compare it with the stored K row."""
+    import numpy as np
+    from recovery.engine_table import to_cache
+    from recovery.fingerprint import rel_gap, simulate_kv
+    from recovery.verdicts import NOISE_REL
 
-    return dict(report(r), read_bytes=st["read_bytes"], file_size=st["file_size"])
+    if 0 not in stream["K"]:
+        return {"status": "not possible", "reason": "layer-0 K rows are not in the file"}
+    try:
+        order = np.argsort(stream["pos"], kind="stable")  # r is in position order
+        k_rows = stream["K"][0][order]
+        sel = np.flatnonzero(r.ids >= 0)
+        if not len(sel):
+            return {"status": "not possible", "reason": "no confident cell"}
+        _, k = simulate_kv(m, r.ids[sel], r.pos[sel])
+        gap = rel_gap(k_rows[sel], to_cache(k, stream["k_type"], stream["n_rot_k"]))
+        agree = int((gap <= NOISE_REL[stream["k_type"]]).sum())
+        return {"status": "done", "checked": int(len(sel)), "agree": agree,
+                "median_gap": float(np.median(gap))}
+    except Exception as e:
+        return {"status": "not possible", "reason": f"{type(e).__name__}: {e}"}
 
 
-def compare(r, ids: list[int]) -> dict:
-    """Position by position: does tokens[] agree with what layer 0 of the KV cache says?
+def compare(m, r, ids: list[int]) -> dict:
+    """Position by position: does E1 (tokens[]) agree with E2 (layer 0 of the KV cache)?
 
     A confident cell must hold the stored token; an open cell must list it among its candidates.
     Stored positions without a cell (e.g. the last generated token) are not compared.
     """
     from recovery.verdicts import candidates
+    from tt_common import token_bytes
+
+    def piece(t):
+        return token_bytes(m, t).decode("utf-8", "replace")
 
     diffs, compared = [], 0
     for i, p in enumerate(int(x) for x in r.pos):
@@ -248,12 +393,13 @@ def compare(r, ids: list[int]) -> dict:
         compared += 1
         stored = int(ids[p])
         if r.ids[i] >= 0:
-            if int(r.ids[i]) != stored:
-                diffs.append({"pos": p, "stored": stored, "kv": [int(r.ids[i])], "kv_status": str(r.status[i])})
+            kv = [int(r.ids[i])] if int(r.ids[i]) != stored else None
         else:
             cand = candidates(r.table, r.cells[i])
-            if stored not in cand:
-                diffs.append({"pos": p, "stored": stored, "kv": sorted(cand)[:8], "kv_status": str(r.status[i])})
+            kv = None if stored in cand else sorted(cand)[:8]
+        if kv is not None:
+            diffs.append({"pos": p, "stored": stored, "kv": kv, "kv_status": str(r.status[i]),
+                          "stored_text": piece(stored), "kv_text": [piece(t) for t in kv]})
     return {"status": "done", "cells": int(len(r.pos)), "stored_ids": len(ids), "compared": compared,
             "agree": compared - len(diffs), "disagree": len(diffs), "differences": diffs[:200],
             "stored_without_cell": max(0, len(ids) - compared)}
@@ -263,14 +409,8 @@ def cmd_recover(a) -> int:
     """CLI wrapper of recover()."""
     case = Case(resolve(a.case))
     case.require()
-    model = a.model
-    if not model:
-        found = models_in_case(case)
-        if len(found) != 1:
-            raise SystemExit("pass --model <file.gguf>"
-                             + (f"; ingest found several: {', '.join(found)}" if found else ""))
-        model = found[0]
-    done = recover(case, model, items=a.item, method=a.method, cross_check=a.cross_check, cache=a.cache)
+    done = recover(case, a.model, items=a.item, method=a.method, allow_same_model=a.allow_same_model,
+                   cache=a.cache)
     return 0 if all(d["status"] == "ok" for d in done) else 1
 
 
@@ -311,15 +451,16 @@ def main(argv: list[str] | None = None) -> int:
                    help="skip re-hashing a file input after acquisition")
     p.set_defaults(func=cmd_ingest)
 
-    p = sub.add_parser("recover", help="E1 from token ids, E2 where they are missing")
+    p = sub.add_parser("recover", help="E1 (tokens[]) and E2 (layer-0 KV cache), model checked first")
     p.add_argument("--case", required=True, help="case name (case01) or folder path")
-    p.add_argument("--model", help="matching GGUF (default: the one GGUF found by ingest)")
+    p.add_argument("--model", action="append",
+                   help="GGUF file or folder of them (repeatable); the GGUFs ingest found are added")
     p.add_argument("--item", action="append", help="item id to recover (repeatable; default all slots)")
-    p.add_argument("--method", choices=["auto", "e1", "e2"], default="auto",
-                   help="auto: E1 when token ids are stored, else E2")
-    p.add_argument("--no-cross-check", dest="cross_check", action="store_false",
-                   help="skip checking E1's tokens[] against the KV cache with E2")
-    p.add_argument("--cache", help="E2 table cache (default work/<model stem>_engine_tables.npz)")
+    p.add_argument("--method", choices=["both", "e1", "e2"], default="both",
+                   help="both (default): each method that has data, compared where both succeed")
+    p.add_argument("--allow-same-model", action="store_true",
+                   help="accept another file of the same model when the exact file is not available")
+    p.add_argument("--cache", help="E2 table file (default work/engine_tables/<model sha256[:16]>.npz)")
     p.set_defaults(func=cmd_recover)
 
     p = sub.add_parser("report", help="write <case>/<case id>.html")

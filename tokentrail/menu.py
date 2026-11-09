@@ -148,28 +148,48 @@ def do_ingest() -> None:
 
 
 def do_recover() -> None:
-    """2. Recover: case, model, then E1 where token ids are stored and E2 where they are missing."""
+    """2. Recover: case, model file(s), then the model check, E1 and E2."""
     from tokentrail.cli import models_in_case, recover
 
     case = pick_case("recover")
     if case is None:
         return
     found = models_in_case(case)
-    i = choose("Which model produced this evidence?", found + ["Another model file (enter a path)"])
+    print("\nThe tool checks which model file made each session and refuses one that did not.")
+    if found:
+        print("Model files found in the evidence (always checked):")
+        for f in found:
+            print(f"  - {f}")
+    i = choose("Which model file(s) should be checked as well?",
+               ["A model file (.gguf)", "A folder of model files",
+                *(["Only the ones found in the evidence"] if found else [])])
     if i is None:
         return
-    model = found[i] if i < len(found) else ask_path("file", "model file (.gguf)", [("GGUF model", "*.gguf")])
-    if model is None:
-        return
-    print("\nRecovering. E1 reads the saved word list (tokens[]) where it exists; E2 rebuilds the words from"
-          "\nlayer 0 of the KV cache where it does not, and also checks every E1 result against the cache."
-          "\nThe first E2 builds a table from the model (about 30 s).\n")
-    done = recover(case, str(model))
+    models = []
+    if i == 0:
+        p = ask_path("file", "model file (.gguf)", [("GGUF model", "*.gguf")])
+        if p is None:
+            return
+        models = [str(p)]
+    elif i == 1:
+        p = ask_path("folder", "folder of model files")
+        if p is None:
+            return
+        models = [str(p)]
+    print("\nRecovering. E1 reads the saved word list (tokens[]); E2 reads only layer 0 of the KV cache."
+          "\nThey are separate methods: each runs where its data is there, and they are compared where"
+          "\nboth work. The first E2 for a model builds a table from it (about 30 s).\n")
+    done = recover(case, models)
+    same = [d["item"] for d in done if d["status"] != "ok" and "--allow-same-model" in (d["error"] or "")]
+    if same and yes(f"\n{len(same)} session(s) have no exact model file, only another file of the same "
+                    "model. Recover them with it anyway? (less reliable; marked in the report)", False):
+        done = [d for d in done if d["item"] not in same] + recover(
+            case, models, items=same, allow_same_model=True)
     ok = sum(d["status"] == "ok" for d in done)
-    flagged = [d["item"] for d in done if d.get("cross_check_disagree")]
+    flagged = [d["item"] for d in done if d.get("disagree")]
     print(f"\n{ok} of {len(done)} session(s) recovered. Next: 3. Generate report.")
     if flagged:
-        print(f"WARNING: tokens[] disagrees with the KV cache in {', '.join(flagged)}: possible tampering.")
+        print(f"WARNING: E1 and E2 disagree in {', '.join(flagged)}: tokens[] may have been edited.")
 
 
 def do_report() -> None:
