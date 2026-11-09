@@ -1,8 +1,7 @@
-"""Command line: tokentrail {ingest,recover,search,report} [--case NAME|DIR] ...  (no arguments: menu)
+"""Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
 recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared
-search   keyword search in the recovered transcripts and, with --raw, the evidence bytes
 report   examiner report: <case>/<case id>.html
 """
 
@@ -446,21 +445,6 @@ def cmd_recover(a) -> int:
     return 0 if all(d["status"] == "ok" for d in done) else 1
 
 
-# --------------------------------------------------------------------------- search
-def cmd_search(a) -> int:
-    """CLI wrapper of search.search()."""
-    from tokentrail.search import search
-
-    words = list(a.keyword or [])
-    if a.keywords_file:
-        words += Path(a.keywords_file).read_text(encoding="utf-8").splitlines()
-    out = search(Case(resolve(a.case)), words, raw=a.raw)
-    for k, n in out["counts"].items():
-        print(f"{n:6d}  {k}")
-    print(f"saved {Case(resolve(a.case)).root / 'search.json'}; shown in the next report")
-    return 0
-
-
 # --------------------------------------------------------------------------- report
 def report(case: Case) -> Path:
     """Write <case>/<case id>.html and return its path."""
@@ -509,14 +493,6 @@ def main(argv: list[str] | None = None) -> int:
                    help="accept another file of the same model when the exact file is not available")
     p.add_argument("--cache", help="E2 table file (default work/engine_tables/<model sha256[:16]>.npz)")
     p.set_defaults(func=cmd_recover)
-
-    p = sub.add_parser("search", help="keyword search in the recovered transcripts (and evidence)")
-    p.add_argument("--case", required=True, help="case name (case01) or folder path")
-    p.add_argument("--keyword", "-k", action="append", help="keyword (repeatable)")
-    p.add_argument("--keywords-file", help="text file with one keyword per line")
-    p.add_argument("--raw", action="store_true",
-                   help="also search the raw evidence bytes (UTF-8 and UTF-16LE; slow on large images)")
-    p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("report", help="write <case>/<case id>.html")
     p.add_argument("--case", required=True, help="case name (case01) or folder path")

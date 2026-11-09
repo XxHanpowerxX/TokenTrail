@@ -7,7 +7,6 @@ are a prefix of another's belongs to the same conversation.
 
 import datetime as _dt
 import html
-import json
 import os
 import re
 
@@ -27,7 +26,7 @@ LIMITS = [
     "memory, which a normal RAM capture does not contain.",
     "Rebuilding words from the model's working memory (method 2) has been validated only for Qwen3 4B "
     "Thinking 2507 (Q4_K_M) on llama.cpp build b11793.",
-    "Not checked yet: comparison with the chat application's own history to detect "
+    "Not checked yet: keyword search, comparison with the chat application's own history to detect "
     "deleted chats, application-specific formats of Ollama and LM Studio, and recovery of deleted files "
     "from file-system records (deleted sessions are found in raw images by signature only).",
 ]
@@ -134,11 +133,9 @@ def build(case: Case) -> dict:
             if it.get(k) is not None:
                 timeline.append((it[k], it["id"], it["source"], what))
     timeline.sort()
-    sp = case.root / "search.json"
-    search = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else None
     return {"case": case.meta(), "generated_utc": utc_now(), "log_intact": intact, "log_broken_at": broken,
             "actions": case.actions(), "ingests": case.manifests(), "items": items,
-            "recovered": recovered, "conversations": convs, "timeline": timeline, "search": search}
+            "recovered": recovered, "conversations": convs, "timeline": timeline}
 
 
 # --------------------------------------------------------------------------- render
@@ -322,30 +319,6 @@ def _model_check(r: dict) -> str:
     return "".join(out)
 
 
-def _keywords(search: dict | None) -> str:
-    """The latest keyword search: counts and one row per hit."""
-    e = html.escape
-    if not search:
-        return "<p>No keyword search has been run (menu option 4, or <code>tokentrail search</code>).</p>"
-    counts = ", ".join(f"<b>{e(k)}</b>: {n}" for k, n in search["counts"].items())
-    head = (f"<p>Searched {_when(search['searched_utc'])} in: {e('; '.join(search['searched']))}. "
-            f"Hits per keyword: {counts}.</p>")
-    rows = []
-    for h in search["hits"]:
-        if h["where"] == "transcript":
-            where = (f"{e(h['item'])} · {h['method'].upper()} · message {h['message'] + 1} "
-                     f"({e(ROLE.get(h['role'], 'unattributed'))}{', reasoning' if h['in_reasoning'] else ''})")
-        else:
-            where = f"evidence <code>{e(os.path.basename(h['file']))}</code> @ byte {h['offset']:,} ({h['encoding']})"
-        ctx = e(h["context"])
-        ctx = re.sub(re.escape(e(h["keyword"])), lambda m: f"<mark>{m.group(0)}</mark>", ctx, flags=re.I)
-        rows.append(f"<tr><td>{e(h['keyword'])}</td><td>{where}</td><td>{ctx}</td></tr>")
-    if not rows:
-        return head + "<p>No hits.</p>"
-    return head + ("<table><tr><th>Keyword</th><th>Where</th><th>Context</th></tr>" + "".join(rows)
-                   + "</table>")
-
-
 def _tamper(r: dict) -> str:
     cc, e = r["comparison"], html.escape
     rows = "".join(
@@ -398,10 +371,6 @@ def render(rep: dict) -> str:
         summary.append(f"<b class='bad'>{len(warned)} session(s) were recovered with a model file that is not "
                        "confirmed as the exact file</b>: see Recovered sessions.")
 
-    if rep["search"]:
-        n = len(rep["search"]["hits"])
-        summary.append(f"Keyword search: {n} hit(s) for {len(rep['search']['keywords'])} keyword(s); see "
-                       "Keyword hits.")
 
     def badge(good, yes, no):
         return f"<li class='{'good' if good else 'bad'}'>{'✔' if good else '✘'} {yes if good else no}</li>"
@@ -539,8 +508,6 @@ at or below the cache's noise floor (1e-4 F16, 2e-3 q8_0) means the exact file, 
 same model.</p>
 {checks or "<p>None yet.</p>"}
 
-<h2>Keyword hits</h2>
-{_keywords(rep["search"])}
 
 <h2>Evidence and integrity</h2>
 <h3>Evidence acquired</h3>
