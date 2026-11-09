@@ -42,6 +42,26 @@ These names are used across the repo. Each says what it reads, and from which fi
 - **Key check** (`recovery/keycheck.py`): for each recovered token, recomputes its layer-0 K and V from the GGUF's weights and its position, and compares them with the slot file's stored K and V. Run on the E2 tokens and on `tokens[]`: a `tokens[]` entry that fails means `tokens[]` disagrees with the KV cache, a sign it was edited.
 - **Truth**, in the experiments: the slot's own `tokens[]` (what E1 reads), and the client transcript logged when the chat was run (`poc/runs/<config>/`).
 
+## Verify it yourself
+
+A small public sample lets anyone check TokenTrail against a known answer. It holds two short invented chats on Qwen3-4B (llama.cpp b11793), their slot files, a copy with `tokens[]` edited, the expected output, and a `manifest.json` with every file's SHA-256.
+
+Sample folder: **DRIVE-LINK-PENDING**
+
+1. **Download.** Clone this repo and run `pip install -r requirements.txt`. Put the sample folder in `work/public_sample/`, and save the [model](https://registry.ollama.ai/v2/library/qwen3/blobs/sha256:3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f) as `poc/models/qwen3-4b.gguf` (SHA-256 `3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f`).
+2. **Check the hashes.** Compare `manifest.json` with the table below, then run `python acquisition/verify_sample.py work/public_sample`.
+3. **Run one command.** `python -m recovery poc/models/qwen3-4b.gguf work/public_sample/slots/s1_canary.bin` (the first run takes about 30 s to build its table).
+4. **Compare** the transcript with `work/public_sample/expected/s1_canary.e2.txt`. It contains the planted code `ZEPHYR-7429`.
+
+To see tampering caught, run the same command on `slots/s1_canary_tampered.bin`: E2 still reads `ZEPHYR-7429` from the KV cache, while E1 (`python poc/src/e1_transcript.py poc/models/qwen3-4b.gguf <slot>`) reads the forged `ZEPHYR-1234` from `tokens[]`.
+
+| File | SHA-256 |
+|---|---|
+| `manifest.json` | `e62589e6288282ef0afa472e67e23e8772bb37c536b4dc761de11a30834fef6c` |
+| `slots/s1_canary.bin` | `a85a3c0bdc9d1a1f706f89f3c3bc908943354803b894a2b539886d9fa6e807f1` |
+| `slots/s1_canary_tampered.bin` | `6649e7f76433a38b0443081aa73752803e8b80a7ce738f2ccbba678120ea37c5` |
+| `slots/s2_plain.bin` | `5b02da24aec5d95ff0682b8801dc9e6326473b7ccebbc32c8b6b854efb4b4f3b` |
+
 ## Repository layout
 
 ```
