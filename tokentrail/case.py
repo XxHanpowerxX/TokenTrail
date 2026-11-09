@@ -1,0 +1,173 @@
+"""Case folder and its hash-chained action log.
+
+Cases live in case/<name>/ next to tokentrail.exe, or in the repository (git-ignored). An ingest
+without a case name opens the next caseNN there; a case is named (case01) or given as a folder path.
+
+<case>/
+  case.json                 case id, examiner first/last name, created time, tool version
+  actions.jsonl             one JSON line per action; each line carries the SHA-256 of the line before
+  ingest/<NN>/manifest.json chain-of-custody manifest of one ingest (acquire.py format, ids prefixed)
+  ingest/<NN>/carved/       slot regions carved out of an image
+  recovered/<item>.json     transcript and provenance of one recovered slot (.txt: readable form)
+  <case id>.html            examiner report
+"""
+
+import datetime as _dt
+import getpass
+import hashlib
+import json
+import os
+import platform
+import re
+import sys
+from pathlib import Path
+
+from tokentrail import HOME, VERSION
+
+GENESIS = "0" * 64
+CASES = HOME / "case"
+
+
+def utc_now() -> str:
+    """Return the current UTC time, ISO 8601 with seconds."""
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Case:
+    """An examiner's case folder. Evidence never lives in it; only manifests and outputs do."""
+
+    def __init__(self, root: str | Path):
+        """Open (or prepare to create) the case folder at root."""
+        self.root = Path(root).resolve()
+        self.log_path = self.root / "actions.jsonl"
+
+    def create_if_missing(self, first_name: str = "", last_name: str = "") -> None:
+        """Create the folder and case.json on first use."""
+        if (self.root / "case.json").exists():
+            return
+        self.root.mkdir(parents=True, exist_ok=True)
+        name = " ".join(x for x in (first_name.strip(), last_name.strip()) if x)
+        meta = {
+            "case_id": self.root.name,
+            "created_utc": utc_now(),
+            "examiner": name or getpass.getuser(),
+            "examiner_first_name": first_name.strip(),
+            "examiner_last_name": last_name.strip(),
+            "tool": "tokentrail",
+            "tool_version": VERSION,
+        }
+        (self.root / "case.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        self.log("case_created", meta)
+
+    def meta(self) -> dict:
+        """Return case.json."""
+        return json.loads((self.root / "case.json").read_text(encoding="utf-8"))
+
+    def require(self) -> None:
+        """Fail unless the case exists."""
+        if not (self.root / "case.json").exists():
+            raise SystemExit(f"no case at {self.root}: run `tokentrail ingest` first")
+
+    # ------------------------------------------------------------------ action log
+    def log(self, action: str, details: dict) -> dict:
+        """Append one action, chained to the previous line by its SHA-256."""
+        entry = {
+            "utc": utc_now(),
+            "action": action,
+            "tool_version": VERSION,
+            "user": getpass.getuser(),
+            "host": platform.node(),
+            "argv": sys.argv,
+            "details": details,
+            "prev_sha256": self._last_line_sha(),
+        }
+        with open(self.log_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+        return entry
+
+    def _last_line_sha(self) -> str:
+        if not self.log_path.exists():
+            return GENESIS
+        lines = self.log_path.read_bytes().splitlines()
+        return hashlib.sha256(lines[-1]).hexdigest() if lines else GENESIS
+
+    def actions(self) -> list[dict]:
+        """Return the action log entries."""
+        if not self.log_path.exists():
+            return []
+        return [json.loads(x) for x in self.log_path.read_text(encoding="utf-8").splitlines() if x]
+
+    def verify_log(self) -> tuple[bool, int | None]:
+        """Return (intact, first broken line number) for the hash chain."""
+        prev = GENESIS
+        for n, line in enumerate(self.log_path.read_bytes().splitlines(), 1):
+            if json.loads(line).get("prev_sha256") != prev:
+                return False, n
+            prev = hashlib.sha256(line).hexdigest()
+        return True, None
+
+    # ------------------------------------------------------------------ manifests
+    def new_ingest_dir(self) -> tuple[str, Path]:
+        """Return the next ingest label (I01, I02, ...) and its folder."""
+        base = self.root / "ingest"
+        n = len([p for p in base.iterdir() if p.is_dir()]) + 1 if base.exists() else 1
+        label = f"I{n:02d}"
+        d = base / label
+        d.mkdir(parents=True)
+        return label, d
+
+    def manifests(self) -> list[dict]:
+        """Return every ingest manifest, oldest first."""
+        return [
+            json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted((self.root / "ingest").glob("*/manifest.json"))
+        ]
+
+    def items(self) -> list[dict]:
+        """Return every evidence item across ingests."""
+        return [it for m in self.manifests() for it in m["items"]]
+
+    def recovered(self) -> list[dict]:
+        """Return every recovery result."""
+        return [
+            json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted((self.root / "recovered").glob("*.json"))
+        ]
+
+
+def resolve(arg: str | None) -> Path:
+    """Return the case folder: a bare name (case01) is under CASES, anything else is a path;
+    None gives the next unused caseNN under CASES."""
+    if arg is None:
+        taken = [int(m.group(1)) for p in CASES.glob("case*") if (m := re.fullmatch(r"case(\d+)", p.name))]
+        return CASES / f"case{max(taken, default=0) + 1:02d}"
+    if os.sep not in arg and "/" not in arg and not Path(arg).is_absolute():
+        return CASES / arg
+    return Path(arg)
+
+
+def exists(arg: str) -> bool:
+    """Return whether the named case (or case folder) already exists."""
+    return (resolve(arg) / "case.json").exists()
+
+
+def list_cases() -> list[str]:
+    """Return the case names under CASES."""
+    return sorted(p.parent.name for p in CASES.glob("*/case.json"))
+
+
+def safe_name(name: str) -> str:
+    """Return name usable as a folder name (letters, digits, - _ . and spaces)."""
+    return re.sub(r"[^A-Za-z0-9 _.-]", "_", name.strip()).strip(" .")
+
+
+def inside(path: Path, root: Path) -> bool:
+    """Return whether path is root or below it."""
+    path, root = path.resolve(), root.resolve()
+    return path == root or root in path.parents
+
+
+def write_json(path: Path, obj) -> None:
+    """Write obj as indented UTF-8 JSON."""
+    os.makedirs(path.parent, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
