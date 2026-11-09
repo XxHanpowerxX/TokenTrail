@@ -2,6 +2,11 @@
 
 How [`recovery/`](../../recovery/README.md) was measured on the PoC files and on slot files made from the hardest tokens.
 
+- A slot file holds two copies of the chat: the token IDs (`tokens[]`) and the KV cache. E1 and E2 are separate methods, one per copy.
+- **E2** ignores `tokens[]` and recovers tokens from the layer-0 KV cache alone, by matching each V row against a table computed from the GGUF's weights.
+- **E1** reads only `tokens[]` and looks each ID up in the GGUF's vocabulary. "Correct with E1" counts cells that are right once E1 (`--use-stored`) settles the ones E2 left open.
+- Full definitions, and which files each reads: [Terms](../../README.md#terms).
+
 ## Result
 
 | input | cells | confident | ambiguous | duplicate | confident and wrong | true token missing | correct with E1 |

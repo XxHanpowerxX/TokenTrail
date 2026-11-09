@@ -1,4 +1,4 @@
-"""Build the layer-0 V vocabulary table with llama.cpp's arithmetic: V = W_v @ Q8_K(h)."""
+"""Build the layer-0 V table with llama.cpp's arithmetic: V = W_v @ Q8_K(h) or Q8_0(h)."""
 
 import json
 import os
@@ -7,11 +7,14 @@ import numpy as np
 from tt_common import Model, sha256_file, unrotate
 
 QK_K, QK8_0 = 256, 32
+K_QUANTS = ("Q2_K", "Q3_K", "Q4_K", "Q5_K", "Q6_K")  # vec_dot_type Q8_K in ggml-cpu
 
 
-def load(m: Model, cache: str) -> "EngineTables":
-    """Load the V table from cache, building it on first use."""
-    sha = sha256_file(m.path)
+def load(m: Model, cache: str, model_sha256: str = "") -> "EngineTables":
+    """Load the V table from cache, building it on first use; pass the SHA-256 if known."""
+    # The exact file only: experiments/mismatched_model measured near matches on a few files,
+    # which is evidence, not grounds to accept a different file here.
+    sha = model_sha256 or sha256_file(m.path)
     if os.path.exists(cache):
         z = np.load(cache)
         if json.loads(str(z["meta"]))["model_sha256"] != sha:
@@ -60,21 +63,32 @@ class CacheTable:
 
 
 def build(m: Model, chunk: int = 8192) -> np.ndarray:
-    """Compute layer-0 V for every token, before cache quantisation."""
-    types = (m.tensors[n].tensor_type.name for n in ("token_embd.weight", "blk.0.attn_v.weight"))
-    if not all(t.endswith("_K") for t in types):
-        raise ValueError("the Q8_K activation step only applies to Q4_K/Q5_K/Q6_K weights")
+    """Compute layer-0 V for every token, before cache quantisation.
+
+    ggml-cpu quantises the activation to the weight's vec_dot_type first: Q8_K for K-quants,
+    Q8_0 for Q8_0.
+    """
+    q_act = act_quantiser(m.tensors["blk.0.attn_v.weight"].tensor_type.name)
     attn_norm = m.weight("blk.0.attn_norm.weight").reshape(-1)
     # float64 to match ggml's exact integer dot product
     wv = m.weight("blk.0.attn_v.weight").astype(np.float64)
     V = np.empty((m.n_vocab, m.n_head_kv * m.head_dim), np.float32)
     for a in range(0, m.n_vocab, chunk):
         b = min(a + chunk, m.n_vocab)
-        h = q8k(
+        h = q_act(
             rms_norm_engine(m.weight("token_embd.weight", slice(a, b)), attn_norm, m.eps)
         ).astype(np.float64)
         V[a:b] = (h @ wv.T).astype(np.float32)
     return V
+
+
+def act_quantiser(w_type: str):
+    """Return the round trip ggml-cpu applies to the activation before a matmul with w_type."""
+    if w_type in K_QUANTS:
+        return q8k
+    if w_type == "Q8_0":
+        return q8_0
+    raise ValueError(f"no activation quantiser for {w_type} weights")
 
 
 def to_cache(x: np.ndarray, ggml_type: str, n_rot: int) -> np.ndarray:

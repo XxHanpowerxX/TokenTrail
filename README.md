@@ -12,8 +12,34 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 
 | Part | State |
 |---|---|
-| Proof of concept: llama.cpp slot files, Qwen3-4B, recovery from token IDs (E1) and from layer-0 KV alone (E2) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
+| Proof of concept: llama.cpp slot files, Qwen3-4B, two separate recovery methods: from the stored token IDs (E1) and from the layer-0 KV cache alone (E2); see [Terms](#terms) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
 | TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; see [`docs/tool-instructions.md`](docs/tool-instructions.md) |
+
+## Terms
+
+These names are used across the repo. Each says what it reads, and from which file.
+
+- **Slot file** (`.bin`): what llama-server writes when a chat is saved (`--slot-save-path <dir>`, then `POST /slots/0?action=save`). The PoC's are in `poc/runs/<config>/slots/`. It holds **two copies of the conversation**:
+  - `tokens[]`: the token IDs of the whole chat, in order (packed by llama-server; `poc/src/parse_state.py` unpacks them).
+  - The **KV cache**: the model's working memory. For every token position (a **cell**) and every layer, the key (K) and value (V) vectors the model computed. Stored as F16, or as Q8_0 (`q8_0`, with a Hadamard rotation).
+- **GGUF file**: the model file, e.g. `poc/models/qwen3-4b.gguf`. Holds the vocabulary (token ID to text) and the weights. Never committed.
+- **E1 and E2 are two separate methods, not two steps.** Each reads a different copy of the conversation, so either can run without the other. On a complete slot file both run; the PoC ran both on all 16 files and got the same transcript, which is how E2 was shown to be accurate.
+- **E1, recovery from the stored token IDs.**
+  - Reads only `tokens[]` from the slot file (never the KV cache), and the vocabulary (`tokenizer.ggml.tokens`) from the GGUF.
+  - Looks each ID up in the vocabulary and splits the chat into system, user and assistant turns. Code: `poc/src/e1_transcript.py`.
+  - Simple and exact, but only works if `tokens[]` exists and was not tampered with: if it is missing, E1 has nothing; if it was edited, E1 reads the edit.
+- **E2, recovery from the KV cache alone.**
+  - Reads only the layer-0 V rows (and K rows) of the KV cache. Ignores `tokens[]` completely.
+  - Reads from the GGUF the weights `token_embd`, `blk.0.attn_norm` and `blk.0.attn_v` (plus `blk.0.attn_k` and `blk.0.attn_k_norm` for K).
+  - From those weights it computes a **table**: the layer-0 V every one of the 151,936 tokens produces. Layer-0 V depends only on the token, not on the text before it, so one table fits every chat. Tables are cached as `.npz` files: `poc/work/<model>_l0_tables.npz` (PoC) and `work/engine_tables/` (`recovery/`). Never committed.
+  - Each cell's V is matched to its nearest table row, and that row's token is the answer. It **recovers** the text by lookup; nothing is generated or guessed by the model.
+  - Needed whenever `tokens[]` is unavailable or untrusted: a damaged or partly carved file, a possibly edited `tokens[]` (E2 cross-checks E1), or KV data found in a memory dump with no slot file at all.
+  - Needs the right model; `recovery/` checks this first (fingerprint, below).
+  - **PoC E2** (`poc/src/e2_invert.py`): nearest V row, checked and re-ranked with K. Always picks one token.
+  - **E2 v2** (`recovery/`): the same match, but every cell gets a verdict: `confident` (one token), `ambiguous` (candidates listed) or `duplicate` (tokens with identical rows, cannot be told apart).
+  - **V-NN** ("V nearest neighbour"): the matching step alone, without K or verdicts. Used in simulations.
+- **Fingerprint** (`recovery/fingerprint.py`): reads the slot file's header, the highest ID in `tokens[]` and the layer-0 K and V, and each candidate GGUF's header and weights, to name the GGUF that made the slot.
+- **Truth**, in the experiments: the slot's own `tokens[]` (what E1 reads), and the client transcript logged when the chat was run (`poc/runs/<config>/`).
 
 ## Repository layout
 
@@ -26,14 +52,16 @@ poc/                 proof of concept (frozen reference)
   reproduce.ps1      end-to-end reproduction on Windows
 tokentrail/          the examiner tool (menu, or python -m tokentrail ingest|recover|report)
 tokentrail.spec      PyInstaller spec; build_exe.py builds dist\tokentrail.exe on Windows
-recovery/            E2 with a verdict per KV cell (python -m recovery); used by the tool
+recovery/            model file check and E2 with a verdict per KV cell (python -m recovery); used by the tool
 docs/                tool instructions
 case/                examiner cases written by the tool (git-ignored)
-tests/               unit tests (python -m unittest discover -s tests -t .)
+tests/               unit tests (python -m unittest discover -s tests -t .), run by CI
 experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
   e2_engine_table/   acquisition and scoring behind recovery/'s results
   vocab_collision/   whole-vocabulary collision test of layer-0 V inversion
+  mismatched_model/  layer-0 V inversion with a different file of the same model
+  fingerprint/       which model file made a slot, from its header and layer-0 K and V
   langurtrace/       setup and checks of the LangurTrace comparison tool
 scripts/             repository tooling (large-file check)
 ```
@@ -50,3 +78,17 @@ Model files, llama.cpp binaries, slot files and memory or disk images are never 
 They are public downloads (fetched by `poc/reproduce.ps1`) or evidence kept on the team drive,
 identified by the SHA-256 hashes in each `manifest.json`. Commits over 20 MB are blocked
 locally and fail the CI check. Changes reach `main` through pull requests.
+
+## Releases
+
+- To publish one, tag a commit on `main` and push the tag:
+
+  ```
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+
+- `.github/workflows/release.yml` then runs the tests and publishes a GitHub release with `tokentrail-v0.1.0.zip` and its SHA-256.
+- The zip holds the tool only: `recovery/`, `poc/src/` (which `recovery` imports), `requirements.txt` and this README. Experiments, tests, PoC evidence and repo tooling stay out.
+- To use it: unzip, `pip install -r requirements.txt`, then `python -m recovery <model.gguf | models dir> <slot.bin>`.
+- A tag that is not on `main`, or failing tests, publishes nothing.

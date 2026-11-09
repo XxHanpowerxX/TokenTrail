@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:  # release.yml runs these before publishing
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install -r requirements.txt ruff==0.8.6
+
+      - name: Ruff
+        run: |
+          ruff format --check --line-length 100 recovery experiments tests
+          ruff check --isolated --line-length 100 --select E,W,F,I,B,UP,SIM,D \
+            --ignore D203,D213,D105,D104 recovery experiments
+
+      # Tests that need models or slot files skip unless TT_POC_DIR is set; the fixture in
+      # tests/recovery/data/ covers the layer-0 K and V maths.
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t .
