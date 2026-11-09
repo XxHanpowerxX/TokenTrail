@@ -2,7 +2,7 @@
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
 recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared
-report   examiner report: <case>/<case id>.html
+report   examiner report: <case>/<case id>.html, with keyword hits in the transcripts (and evidence)
 """
 
 import argparse
@@ -446,20 +446,27 @@ def cmd_recover(a) -> int:
 
 
 # --------------------------------------------------------------------------- report
-def report(case: Case) -> Path:
-    """Write <case>/<case id>.html and return its path."""
+def report(case: Case, keywords: list[str] | None = None, raw: bool = False) -> Path:
+    """Write <case>/<case id>.html and return its path. With keywords, search the recovered
+    transcripts (and with raw, the evidence bytes) first and show the hits in the report."""
     from tokentrail.report_html import build, render
+    from tokentrail.search import search
 
     case.require()
+    found = search(case, keywords, raw=raw) if keywords else None
     out = case.root / f"{case.meta()['case_id']}.html"
-    out.write_text(render(build(case)), encoding="utf-8")
+    out.write_text(render(build(case, found)), encoding="utf-8")
     case.log("report", {out.name: sha256_file(out)})
     return out
 
 
 def cmd_report(a) -> int:
     """CLI wrapper of report()."""
-    print(f"wrote {report(Case(resolve(a.case)))}")
+    words = list(a.keyword or [])
+    if a.keywords_file:
+        words += Path(a.keywords_file).read_text(encoding="utf-8").splitlines()
+    words = [w.strip() for w in words if w.strip()]
+    print(f"wrote {report(Case(resolve(a.case)), words, raw=a.raw)}")
     return 0
 
 
@@ -494,8 +501,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cache", help="E2 table file (default work/engine_tables/<model sha256[:16]>.npz)")
     p.set_defaults(func=cmd_recover)
 
-    p = sub.add_parser("report", help="write <case>/<case id>.html")
+    p = sub.add_parser("report", help="write <case>/<case id>.html, with keyword hits if given")
     p.add_argument("--case", required=True, help="case name (case01) or folder path")
+    p.add_argument("--keyword", "-k", action="append", help="keyword to search for (repeatable)")
+    p.add_argument("--keywords-file", help="text file with one keyword per line")
+    p.add_argument("--raw", action="store_true",
+                   help="also search the raw evidence bytes (UTF-8 and UTF-16LE; slow on large images)")
     p.set_defaults(func=cmd_report)
 
     a = ap.parse_args(argv)

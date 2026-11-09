@@ -199,7 +199,13 @@ def do_report() -> None:
     case = pick_case("report on")
     if case is None:
         return
-    out = report(case)
+    words = []
+    print("\nKeywords to search for in the report, one per line (press Enter to skip / finish):")
+    while w := ask("  > "):
+        words.append(w)
+    raw = bool(words) and yes("Also search the raw evidence bytes? (finds text outside recovered sessions; "
+                              "slow on large images)", False)
+    out = report(case, words, raw=raw)
     print(f"\nReport written: {out}")
     if yes("Open it in the browser now?"):
         webbrowser.open(out.as_uri())

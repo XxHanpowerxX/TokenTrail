@@ -19,7 +19,7 @@ Main menu
 |---|---|
 | 1. Ingest | Takes a session file, a disk image or a memory image (or a folder) **read-only**, hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
 | 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below) |
-| 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, transcript per session with method and confidence, model check, evidence and hashes, timeline of file times, limits, glossary, activity log |
+| 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, transcript per session with method and confidence, model check, keyword hits (if you give keywords), evidence and hashes, timeline of file times, limits, glossary, activity log |
 
 Every action is appended to the case's activity log (`actions.jsonl`). Each line carries the SHA-256 of
 the previous line, so an edited or deleted entry shows up in the report.
@@ -175,9 +175,22 @@ WARNING: E1 and E2 disagree in I01-carve-00002: tokens[] may have been edited.
 Select: 3
 Which case do you want to report on?  ...  Select: 1
 
+Keywords to search for in the report, one per line (press Enter to skip / finish):
+  > invoice
+  > wire transfer
+  >
+Also search the raw evidence bytes? (finds text outside recovered sessions; slow on large images) [y/N]: y
+
 Report written: C:\Tools\TokenTrail\case\Clearwater\Clearwater.html
 Open it in the browser now? [Y/n]:
 ```
+
+**Keywords (optional):** press Enter straight away to skip. Keywords are matched case-insensitively in
+every message of every recovered session, E1's and E2's text separately (so a word only E2 shows is found
+too). With the raw search, each acquired file (and each file found in an ingested folder) is also read in
+chunks, read-only, for the keyword as UTF-8 and UTF-16LE, as `strings` would find it. Up to 100 hits per
+keyword and place are kept. The search is logged and saved in `search.json`; each report shows the search
+made for it.
 
 The report is a single HTML file (open it in any browser, print it to PDF if needed):
 
@@ -190,6 +203,7 @@ The report is a single HTML file (open it in any browser, print it to PDF if nee
 | **Fully reconstructed conversations** | Each conversation once, as a chat (System instructions / User / Assistant, the model's private reasoning folded away). Saves of the same chat are merged; each message shows the session(s) it came from. Uncertain words are highlighted as `[there / their?]`, unreadable ones as `[unreadable word]`; hover for details. `unfinished` marks a message that was cut off. Under each conversation, the same session as recovered by the other method |
 | Recovered sessions | A table per session: where it was found, file time, model file and its check (exact file / same model / not checked), E1 result, E2 result, E1 vs E2, hash check |
 | Transcript per session | Each session on its own: E1 and E2 transcripts, each method's result and **confidence**: E1 exact; E2's verdict counts (confident / ambiguous / duplicate), cache type and the K check (keys recomputed for the confident cells) |
+| Keyword hits | Only for keywords given with the report: hits per keyword, and a table of each hit (session, method, message and role, or evidence file and byte offset) with its context, the keyword highlighted |
 | Model check | Per session: the model file used with its measured median **V and K gaps**, the model's **shape** (layers, vocabulary, heads, widths, quantisation and tensor types), the slot's shape, and **every candidate file** with its result and why it was rejected |
 | Evidence and integrity | Evidence acquired with SHA-256, items found with SHA-256, model used with SHA-256 |
 | Timeline | File times only: modified, metadata changed and opened, of every item found as a file (carved items have none) |
@@ -206,14 +220,14 @@ the repository):
 tokentrail.exe ingest "E:\Evidence\20261025.mem" --first-name Daniel --last-name Lai --case Clearwater
 tokentrail.exe ingest "E:\Evidence\disk.dd" --case Clearwater --image --no-verify
 tokentrail.exe recover --case Clearwater --model D:\models
-tokentrail.exe report --case Clearwater
+tokentrail.exe report --case Clearwater -k invoice -k "wire transfer" --raw
 ```
 
 | Command | Options |
 |---|---|
 | `ingest INPUT` | `--case NAME\|DIR` (default: next case number), `--first-name`, `--last-name` (or `--examiner "Full Name"`), `--image` (carve a single file even if it starts with a session header), `--no-verify` (skip the second hash) |
 | `recover --case NAME\|DIR` | `--model FILE.gguf\|FOLDER` (repeatable; the GGUFs ingest found are always added), `--item ID` (repeatable), `--method both\|e1\|e2` (default `both`), `--allow-same-model` (use another file of the same model when the exact file is missing), `--cache FILE` (E2 table) |
-| `report --case NAME\|DIR` | none; writes `<case>\<case>.html` |
+| `report --case NAME\|DIR` | `--keyword/-k WORD` (repeatable), `--keywords-file FILE` (one per line), `--raw` (also search the raw evidence bytes); writes `<case>\<case>.html` |
 
 `--case` takes a case name (looked up in `case\` next to the .exe, or in the repository's `case\` when
 run with Python) or any folder path. `recover` exits with code 1 if any session failed.
@@ -230,6 +244,7 @@ case\Clearwater\
                                 hash check, e1 {status, turns, text},
                                 e2 {status, verdicts, turns, text, cells, k_check}, comparison
   recovered\I01-carve-00000.txt   the transcript shown first (E1's, else E2's) as plain text
+  search.json                   the keyword search of the latest report that had keywords
   Clearwater.html               the report
 ```
 
@@ -265,7 +280,7 @@ bytes up to the next signature so E2 can use its complete cells.
   word from E2) is shown as its own conversation.
 - The model check needs the candidate GGUF files; it cannot find a model that is not given or in the
   evidence. A session file (`ggsn`) or a damaged slot cannot be checked.
-- Not implemented yet: keyword search, cross-check against Ollama / LM Studio history to flag deletion, engine-specific parsers
+- Not implemented yet: cross-check against Ollama / LM Studio history to flag deletion, engine-specific parsers
   for Ollama and LM Studio, and recovery of deleted files from file-system metadata (carving finds deleted
   sessions in a raw image by signature only).
 

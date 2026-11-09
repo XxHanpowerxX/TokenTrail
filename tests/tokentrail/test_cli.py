@@ -2,6 +2,7 @@
 
 import contextlib
 import gc
+import json
 import os
 import io
 import struct
@@ -384,18 +385,28 @@ class E2(SlotCase):
 
 
 class ReportSections(SlotCase):
-    """Model check, per-session confidence and the file-time timeline in the report."""
+    """Model check, per-session confidence, keyword hits and the file-time timeline in the report."""
 
-    def test_report_shows_model_check_confidence_and_file_times(self):
+    def test_report_shows_model_check_confidence_keywords_and_file_times(self):
         self.recover(server_words(CONV))
         res = Case(self.case).recovered()[0]
         self.assertEqual(res["e2"]["verdicts"], {"confident": len(CONV)})
         self.assertEqual(res["model"]["shape"]["n_layer"], 1)
         self.assertEqual(res["model"]["check"]["candidates"][0]["label"], "exact_file")
 
-        run("report", "--case", str(self.case))
+        code, _ = run("report", "--case", str(self.case), "-k", "there", "-k", "absent", "--raw")
+        self.assertEqual(code, 0)
+        hits = json.loads((self.case / "search.json").read_text(encoding="utf-8"))["hits"]
+        where = sorted({(h["where"], h.get("method")) for h in hits if h["keyword"] == "there"})
+        self.assertEqual(where, [("transcript", "e1"), ("transcript", "e2")])  # not in the raw ids
+        self.assertEqual(
+            [x["action"] for x in Case(self.case).actions()][-2:], ["search", "report"]
+        )
         page = (self.case / "case.html").read_text(encoding="utf-8")
         for s in (
+            "<h2>Keyword hits</h2>",
+            "<mark>there</mark>",
+            "<b>absent</b>: 0",
             "<h2>Model check</h2>",
             "Median gap V",
             "Model shape",
@@ -416,3 +427,21 @@ class ReportSections(SlotCase):
         page = (self.case / "case.html").read_text(encoding="utf-8")
         self.assertIn("no file matches", page)
         self.assertIn("model.gguf", page)
+
+    def test_report_without_keywords_says_so(self):
+        self.recover(server_words(CONV))
+        run("report", "--case", str(self.case))
+        page = (self.case / "case.html").read_text(encoding="utf-8")
+        self.assertIn("No keywords were given for this report.", page)
+
+    def test_raw_search_finds_utf16_text_in_evidence(self):
+        from tokentrail.search import search_raw
+
+        f = self.ev / "blob.bin"
+        f.write_bytes(
+            b"\x00" * 50 + "Secret Plan".encode("utf-16-le") + b"\x00" * 50 + b"secret plan"
+        )
+        hits = search_raw(str(f), ["secret plan"])
+        self.assertEqual(
+            [(h["encoding"], h["offset"]) for h in hits], [("utf-8", 122), ("utf-16-le", 50)]
+        )
