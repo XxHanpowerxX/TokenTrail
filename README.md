@@ -39,6 +39,7 @@ These names are used across the repo. Each says what it reads, and from which fi
   - **E2 v2** (`recovery/`): the same match, but every cell gets a verdict: `confident` (one token), `ambiguous` (candidates listed) or `duplicate` (tokens with identical rows, cannot be told apart).
   - **V-NN** ("V nearest neighbour"): the matching step alone, without K or verdicts. Used in simulations.
 - **Fingerprint** (`recovery/fingerprint.py`): reads the slot file's header, the highest ID in `tokens[]` and the layer-0 K and V, and each candidate GGUF's header and weights, to name the GGUF that made the slot.
+- **Key check** (`recovery/keycheck.py`): for each recovered token, recomputes its layer-0 K and V from the GGUF's weights and its position, and compares them with the slot file's stored K and V. Run on the E2 tokens and on `tokens[]`: a `tokens[]` entry that fails means `tokens[]` disagrees with the KV cache, a sign it was edited.
 - **Truth**, in the experiments: the slot's own `tokens[]` (what E1 reads), and the client transcript logged when the chat was run (`poc/runs/<config>/`).
 
 ## Repository layout
@@ -50,7 +51,7 @@ poc/                 proof of concept (frozen reference)
   runs/<config>/     acquisition manifests (SHA-256), ground truth, server logs
   results/           scores and recovered transcripts
   reproduce.ps1      end-to-end reproduction on Windows
-recovery/            model file check and E2 with a verdict per KV cell (python -m recovery)
+recovery/            model file check, E2 with a verdict per KV cell, key check (python -m recovery)
 tests/               unit tests (python -m unittest discover -s tests -t .), run by CI
 experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
@@ -58,6 +59,7 @@ experiments/         one-off studies, each with its own README and results
   vocab_collision/   whole-vocabulary collision test of layer-0 V inversion
   mismatched_model/  layer-0 V inversion with a different file of the same model
   fingerprint/       which model file made a slot, from its header and layer-0 K and V
+  key_check/         cutoff and catch rate of the per-token key check
   langurtrace/       setup and checks of the LangurTrace comparison tool
 scripts/             repository tooling (large-file check)
 ```

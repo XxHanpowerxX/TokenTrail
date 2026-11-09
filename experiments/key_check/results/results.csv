@@ -1,0 +1,9 @@
+cache,token,cells,pass,gap_min,gap_median,gap_max,duplicates
+F16,"cluster, nearest other token",288,167,9.7e-07,0.000863,0.0178,1932
+F16,correct,9316,9316,0,5.04e-07,0.000448,0
+F16,nearest other token,9316,0,0.331,0.654,1.11,
+F16,random token,9316,0,0.352,1.42,2.75,
+Q8_0,"cluster, nearest other token",284,59,9.74e-05,0.00294,0.0188,1936
+Q8_0,correct,3451,3451,0,0,0.00109,0
+Q8_0,nearest other token,3451,0,0.331,0.655,1.11,
+Q8_0,random token,3451,0,0.734,1.44,2.75,
