@@ -249,6 +249,14 @@ def acquire_directory(root: Path, skip_db: bool = False) -> list[EvidenceItem]:
 # --------------------------------------------------------------------------- #
 # Acquire: carve a raw disk / memory image                                     #
 # --------------------------------------------------------------------------- #
+def _plausible_gguf(mm, off: int, size: int) -> bool:
+    """"GGUF" is common by chance in weights; a real header has sane version and counts."""
+    if off + 24 > size:
+        return False
+    version, n_tensors, n_kv = struct.unpack_from("<IQQ", mm, off + 4)
+    return 1 <= version <= 8 and n_tensors < 1 << 20 and n_kv < 1 << 20
+
+
 def _scan_signatures(mm) -> list[dict]:
     """Return every signature hit in the mapped image, sorted by offset."""
     hits: list[dict] = []
@@ -259,7 +267,8 @@ def _scan_signatures(mm) -> list[dict]:
             i = mm.find(sig, start)
             if i == -1:
                 break
-            hits.append({"offset": i, "kind": kind})
+            if kind != "gguf_model" or _plausible_gguf(mm, i, size):
+                hits.append({"offset": i, "kind": kind})
             start = i + 1
     hits.sort(key=lambda h: h["offset"])
     return hits
@@ -795,7 +804,8 @@ def _selftest() -> int:
         slot_bytes = (d / "session_0.bin").read_bytes()
         img = (b"\x00" * 100 + slot_bytes + b"\xFF" * 50
                + SIG_SQLITE + b"db" * 30 + b"\x00" * 20
-               + SIG_GGUF + b"model" * 10)
+               + SIG_GGUF + struct.pack("<IQQ", 3, 10, 10) + b"model" * 10
+               + b"\x00" * 8 + SIG_GGUF + b"noise in weights!!!!!!!!")
         (d / "mem.raw").write_bytes(img)
         man = acquire(d / "mem.raw", out_dir=d / "out", force_image=True)
         ck = man["counts_by_kind"]
