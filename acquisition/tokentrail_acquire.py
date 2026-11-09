@@ -623,6 +623,9 @@ def collect_items(items: list[EvidenceItem], out_dir: str | Path) -> None:
     for it in items:
         if it.discovered_via != "filesystem":
             continue
+        if it.kind == "gguf_model":
+            it.notes.append("model file not copied (several GB); hash recorded")
+            continue
         src = Path(it.source)
         if not src.is_file():
             continue
