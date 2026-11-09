@@ -269,7 +269,7 @@ file the item's SHA-256 covers the file; for a carved session it covers the head
 to cut it at its exact end (`exact_length: true`); a slot whose KV cache is cut or overwritten keeps the
 bytes up to the next signature so E2 can use its complete cells.
 
-## 6. Good practice
+## 5. Good practice
 
 - Work on a forensic copy or behind a write blocker. The tool only opens evidence for reading, but the
   operating system may still update access times on a live file system.

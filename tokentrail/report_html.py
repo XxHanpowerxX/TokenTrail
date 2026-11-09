@@ -362,57 +362,6 @@ def _tamper(r: dict) -> str:
             f"{rows}</table>{more}{kv}")
 
 
-def _method(r: dict, k: str) -> str:
-    """Result of one method for one session."""
-    x = r.get(k)
-    if not x:
-        return "not run"
-    cut = " <span class='tag'>file cut short</span>" if x.get("truncated") else ""
-    if x["status"] != "ok":
-        return f"{html.escape(x['status'])}: {html.escape(x.get('error', ''))}{cut}"
-    n_msg = sum(1 for t in x["turns"] if t["role"] in ("user", "assistant"))
-    if k == "e1":
-        return f"✔ {x['n_tokens']} tokens, {n_msg} message(s){cut}"
-    unsure = _uncertain(x["turns"])
-    cells = f"{x['cells_read']} of {x['cells_total']} cells" if x.get("truncated") else f"{x['cells']} cells"
-    return f"✔ {cells}, {n_msg} message(s), {unsure} uncertain word(s){cut}"
-
-
-def _compare(r: dict) -> str:
-    cc = r.get("comparison")
-    if not cc:
-        return "-"
-    if cc["disagree"]:
-        return f"<span class='bad'>✘ {cc['disagree']} of {cc['compared']} words differ</span>"
-    return f"<span class='good'>✔ all {cc['compared']} words agree</span>"
-
-
-def _model(r: dict) -> str:
-    m = r.get("model")
-    if not m:
-        return "-"
-    chk = m.get("check") or {}
-    label = {"exact_file": "✔ exact file", "same_model": "⚠ same model, other file",
-             "not checked": "⚠ not checked"}.get(chk.get("label"), chk.get("label", ""))
-    return f"{html.escape(os.path.basename(m['path']))}<br>{html.escape(label)}"
-
-
-def _tamper(r: dict) -> str:
-    cc, e = r["comparison"], html.escape
-    rows = "".join(
-        f"<tr><td>{d['pos']}</td><td><code>{e(d['stored_text'])}</code></td>"
-        f"<td><code>{e(' / '.join(d['kv_text']))}</code>{' (uncertain)' if d['kv_status'] != 'confident' else ''}"
-        f"</td></tr>" for d in cc["differences"])
-    more = "" if len(cc["differences"]) == cc["disagree"] else f"<p>First {len(cc['differences'])} shown.</p>"
-    kv = ""
-    if (r.get("e2") or {}).get("text"):
-        kv = ("<details><summary>The whole conversation as the model's memory shows it (E2)</summary>"
-              f"<div class='text'>{_text(r['e2']['text'])}</div></details>")
-    return (f"<h3>{e(r['item'])}: {cc['disagree']} of {cc['compared']} words differ</h3>"
-            "<table><tr><th>Position</th><th>Saved word list says</th><th>Model's memory says</th></tr>"
-            f"{rows}</table>{more}{kv}")
-
-
 def render(rep: dict) -> str:
     """Return the report as HTML."""
     c, convs, rec = rep["case"], rep["conversations"], rep["recovered"]

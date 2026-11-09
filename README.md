@@ -12,7 +12,7 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 
 | Part | State |
 |---|---|
-| Proof of concept: llama.cpp slot files, Qwen3-4B, recovery from token IDs (E1) and from layer-0 KV alone (E2) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
+| Proof of concept: llama.cpp slot files, Qwen3-4B, two separate recovery methods: from the stored token IDs (E1) and from the layer-0 KV cache alone (E2); see [Terms](#terms) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
 | TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; see [`docs/tool-instructions.md`](docs/tool-instructions.md) |
 
 ## Terms
@@ -52,10 +52,10 @@ poc/                 proof of concept (frozen reference)
   reproduce.ps1      end-to-end reproduction on Windows
 tokentrail/          the examiner tool (menu, or python -m tokentrail ingest|recover|report)
 tokentrail.spec      PyInstaller spec; build_exe.py builds dist\tokentrail.exe on Windows
-recovery/            E2 with a verdict per KV cell (python -m recovery); used by the tool
+recovery/            model file check and E2 with a verdict per KV cell (python -m recovery); used by the tool
 docs/                tool instructions
 case/                examiner cases written by the tool (git-ignored)
-tests/               unit tests (python -m unittest discover -s tests -t .)
+tests/               unit tests (python -m unittest discover -s tests -t .), run by CI
 experiments/         one-off studies, each with its own README and results
   llama_server.py    shared helper that runs llama-server and saves a slot
   e2_engine_table/   acquisition and scoring behind recovery/'s results
