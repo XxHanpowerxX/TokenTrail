@@ -12,6 +12,7 @@ Main menu
   1. Ingest evidence
   2. Recover conversations
   3. Generate report
+  4. Keyword search
   0. Exit
 ```
 
@@ -19,7 +20,8 @@ Main menu
 |---|---|
 | 1. Ingest | Takes a session file, a disk image or a memory image (or a folder) **read-only**, hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
 | 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below) |
-| 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, evidence and hashes, timeline, limits, glossary, activity log |
+| 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, transcript per session with method and confidence, model check, keyword hits, evidence and hashes, timeline of file times, limits, glossary, activity log |
+| 4. Keyword search | Searches the recovered transcripts (E1 and E2) for your keywords and, if you choose, the raw evidence bytes (UTF-8 and UTF-16LE). The hits appear in the next report |
 
 Every action is appended to the case's activity log (`actions.jsonl`). Each line carries the SHA-256 of
 the previous line, so an edited or deleted entry shows up in the report.
@@ -169,7 +171,30 @@ WARNING: E1 and E2 disagree in I01-carve-00002: tokens[] may have been edited.
 - A failed hash check stops recovery of that session: the evidence changed since it was ingested.
 - Recovering again overwrites that session's result; the activity log keeps every run.
 
-### 2.3 Report
+### 2.3 Keyword search (option 4, before the report)
+
+```
+Select: 4
+Which case do you want to search?  ...  Select: 1
+
+Keywords, one per line (empty line to finish):
+  > invoice
+  > wire transfer
+  >
+Also search the raw evidence bytes? (finds text outside recovered sessions; slow on large images) [y/N]: y
+
+      12 hit(s)  invoice
+       3 hit(s)  wire transfer
+Saved; the hits appear in the next report (3. Generate report).
+```
+
+Keywords are matched case-insensitively in every message of every recovered session, E1's and E2's text
+separately (so a word only E2 shows is found too). The raw search reads each acquired file, and each file
+found in an ingested folder, in chunks (read-only) for the keyword as UTF-8 and UTF-16LE, like `strings`
+would. Up to 100 hits per keyword and place are kept. Each search replaces the previous one
+(`search.json`) and is logged.
+
+### 2.4 Report
 
 ```
 Select: 3
@@ -188,9 +213,12 @@ The report is a single HTML file (open it in any browser, print it to PDF if nee
 | How was this recovered? | The model check, E1, E2 and their comparison explained without jargon |
 | Possible tampering | Only if E1 and E2 disagree: per session, each position with what `tokens[]` says (E1) and what the KV cache says (E2), and the whole E2 conversation |
 | **Fully reconstructed conversations** | Each conversation once, as a chat (System instructions / User / Assistant, the model's private reasoning folded away). Saves of the same chat are merged; each message shows the session(s) it came from. Uncertain words are highlighted as `[there / their?]`, unreadable ones as `[unreadable word]`; hover for details. `unfinished` marks a message that was cut off. Under each conversation, the same session as recovered by the other method |
-| Recovered sessions | Per session: where it was found, file time, model file and its check (exact file / same model / not checked), E1 result, E2 result (cells, uncertain words, cut short), E1 vs E2, hash check |
+| Recovered sessions | A table per session: where it was found, file time, model file and its check (exact file / same model / not checked), E1 result, E2 result, E1 vs E2, hash check |
+| Transcript per session | Each session on its own: E1 and E2 transcripts, each method's result and **confidence**: E1 exact; E2's verdict counts (confident / ambiguous / duplicate), cache type and the K check (keys recomputed for the confident cells) |
+| Model check | Per session: the model file used with its measured median **V and K gaps**, the model's **shape** (layers, vocabulary, heads, widths, quantisation and tensor types), the slot's shape, and **every candidate file** with its result and why it was rejected |
+| Keyword hits | The latest keyword search: hits per keyword, and a table of each hit (session, method, message and role, or evidence file and byte offset) with its context, the keyword highlighted |
 | Evidence and integrity | Evidence acquired with SHA-256, items found with SHA-256, model used with SHA-256 |
-| Timeline | File-system times of the items and the examiner's actions |
+| Timeline | File times only: modified, metadata changed and opened, of every item found as a file (carved items have none) |
 | What this report cannot show | Limits in plain words |
 | Glossary | Token, session file, KV cache, context window, model file, SHA-256, carved |
 | Appendix | Activity log with each entry's chain hash |
@@ -204,6 +232,7 @@ the repository):
 tokentrail.exe ingest "E:\Evidence\20261025.mem" --first-name Daniel --last-name Lai --case Clearwater
 tokentrail.exe ingest "E:\Evidence\disk.dd" --case Clearwater --image --no-verify
 tokentrail.exe recover --case Clearwater --model D:\models
+tokentrail.exe search --case Clearwater -k invoice -k "wire transfer" --raw
 tokentrail.exe report --case Clearwater
 ```
 
@@ -211,6 +240,7 @@ tokentrail.exe report --case Clearwater
 |---|---|
 | `ingest INPUT` | `--case NAME\|DIR` (default: next case number), `--first-name`, `--last-name` (or `--examiner "Full Name"`), `--image` (carve a single file even if it starts with a session header), `--no-verify` (skip the second hash) |
 | `recover --case NAME\|DIR` | `--model FILE.gguf\|FOLDER` (repeatable; the GGUFs ingest found are always added), `--item ID` (repeatable), `--method both\|e1\|e2` (default `both`), `--allow-same-model` (use another file of the same model when the exact file is missing), `--cache FILE` (E2 table) |
+| `search --case NAME\|DIR` | `--keyword/-k WORD` (repeatable), `--keywords-file FILE` (one per line), `--raw` (also the raw evidence bytes) |
 | `report --case NAME\|DIR` | none; writes `<case>\<case>.html` |
 
 `--case` takes a case name (looked up in `case\` next to the .exe, or in the repository's `case\` when
@@ -224,9 +254,11 @@ case\Clearwater\
   actions.jsonl                 activity log, hash-chained
   ingest\I01\manifest.json      chain-of-custody manifest of one ingest
   ingest\I01\carved\            slots carved out of an image (carve-NNNNN.slot.bin), exact length
-  recovered\I01-carve-00000.json  model file + SHA-256 + check, hash check, e1 {status, turns, text},
+  recovered\I01-carve-00000.json  model file + SHA-256 + shape + check (gaps, every candidate),
+                                hash check, e1 {status, turns, text},
                                 e2 {status, verdicts, turns, text, cells, k_check}, comparison
   recovered\I01-carve-00000.txt   the transcript shown first (E1's, else E2's) as plain text
+  search.json                   the latest keyword search and its hits
   Clearwater.html               the report
 ```
 
@@ -262,7 +294,7 @@ bytes up to the next signature so E2 can use its complete cells.
   word from E2) is shown as its own conversation.
 - The model check needs the candidate GGUF files; it cannot find a model that is not given or in the
   evidence. A session file (`ggsn`) or a damaged slot cannot be checked.
-- Not implemented yet: keyword search, cross-check against Ollama / LM Studio history to flag deletion, engine-specific parsers
+- Not implemented yet: cross-check against Ollama / LM Studio history to flag deletion, engine-specific parsers
   for Ollama and LM Studio, and recovery of deleted files from file-system metadata (carving finds deleted
   sessions in a raw image by signature only).
 

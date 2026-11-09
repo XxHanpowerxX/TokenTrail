@@ -7,6 +7,7 @@ are a prefix of another's belongs to the same conversation.
 
 import datetime as _dt
 import html
+import json
 import os
 import re
 
@@ -26,7 +27,7 @@ LIMITS = [
     "memory, which a normal RAM capture does not contain.",
     "Rebuilding words from the model's working memory (method 2) has been validated only for Qwen3 4B "
     "Thinking 2507 (Q4_K_M) on llama.cpp build b11793.",
-    "Not checked yet: keyword search, comparison with the chat application's own history to detect "
+    "Not checked yet: comparison with the chat application's own history to detect "
     "deleted chats, application-specific formats of Ollama and LM Studio, and recovery of deleted files "
     "from file-system records (deleted sessions are found in raw images by signature only).",
 ]
@@ -44,6 +45,10 @@ GLOSSARY = [
     ("tokens[]", "The list of word numbers (token IDs) at the start of a session file. E1 reads it."),
     ("Layer 0", "The first of the model's many processing stages. Its memory entries depend only on "
      "the word and its position, which is why E2 can work out the word from them."),
+    ("Confident / ambiguous / duplicate", "How sure E2 is of a word: one possible word, several possible "
+     "words, or words whose memory entries are identical and cannot be told apart."),
+    ("Model check (fingerprint)", "Recomputing a sample of a session's memory entries from a model file to "
+     "confirm that this exact file produced the session. The gap measures how far apart the two are."),
     ("Carved", "Found inside a disk or memory image by recognising the start of a session file, rather "
      "than as a normal file. This also finds deleted sessions that were not yet overwritten."),
 ]
@@ -123,20 +128,17 @@ def build(case: Case) -> dict:
     recovered = case.recovered()
     items = case.items()
     convs = merge(recovered)
-    timeline = []
+    timeline = []  # file-system times of the items found as files (carved items have none)
     for it in items:
-        for k, what in (("mtime", "last modified"), ("ctime", "metadata changed"), ("atime", "last opened")):
+        for k, what in (("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened")):
             if it.get(k) is not None:
-                timeline.append((it[k], f"{os.path.basename(it['source'])} {what}", "file system"))
-    for x in case.actions():
-        epoch = _dt.datetime.strptime(x["utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=_dt.timezone.utc).timestamp()
-        label = {"case_created": "Case opened", "ingest": "Evidence acquired", "recover": "Recovery run",
-                 "report": "Report generated"}.get(x["action"], x["action"])
-        timeline.append((epoch, f"{label} by {x['user']} on {x['host']}", "examiner activity"))
+                timeline.append((it[k], it["id"], it["source"], what))
     timeline.sort()
+    sp = case.root / "search.json"
+    search = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else None
     return {"case": case.meta(), "generated_utc": utc_now(), "log_intact": intact, "log_broken_at": broken,
             "actions": case.actions(), "ingests": case.manifests(), "items": items,
-            "recovered": recovered, "conversations": convs, "timeline": timeline}
+            "recovered": recovered, "conversations": convs, "timeline": timeline, "search": search}
 
 
 # --------------------------------------------------------------------------- render
@@ -236,6 +238,112 @@ def _model(r: dict) -> str:
     label = {"exact_file": "✔ exact file", "same_model": "⚠ same model, other file",
              "not checked": "⚠ not checked"}.get(chk.get("label"), chk.get("label", ""))
     return f"{html.escape(os.path.basename(m['path']))}<br>{html.escape(label)}"
+
+
+def _gap(x) -> str:
+    return "-" if x is None else f"{x:.2e} ({x:.4%})"
+
+
+def _session(r: dict, items: list[dict]) -> str:
+    """One session: where it was found, each method's result and confidence, and its transcripts."""
+    e = html.escape
+    it = next((x for x in items if x["id"] == r["item"]), {})
+    head = f"<h3>{e(r['item'])}</h3><p class='meta'>Found {e(_where(it) if it else r['source'])}."
+    if r["status"] != "ok":
+        return head + f"</p><p class='bad'>Not recovered: {e(r['error'])}</p>"
+    head += f" Shown first in the conversations: {METHOD[r['shown']][0]}.</p>"
+    rows = []
+    e1 = r.get("e1")
+    if e1:
+        conf = "exact (a lookup of the stored ids)" if e1["status"] == "ok" else "-"
+        rows.append(f"<tr><td>E1 (saved word list)</td><td>{_method(r, 'e1')}</td><td>{conf}</td></tr>")
+    e2 = r.get("e2")
+    if e2:
+        conf = "-"
+        if e2["status"] == "ok":
+            v = e2.get("verdicts") or {}
+            parts = [f"{v.get(k, 0)} {k}" for k in ("confident", "ambiguous", "duplicate")]
+            kc = e2.get("k_check") or {}
+            if kc.get("status") == "done":
+                k = (f"K check: {kc['agree']} of {kc['checked']} confident cells match the recomputed key "
+                     f"(median gap {kc['median_gap']:.2e})")
+            else:
+                k = f"K check not possible: {e(kc.get('reason', ''))}"
+            conf = f"{', '.join(parts)} cells ({e(e2.get('cache_type', ''))} cache)<br>{k}"
+        rows.append(f"<tr><td>E2 (model's memory)</td><td>{_method(r, 'e2')}</td><td>{conf}</td></tr>")
+    if r.get("comparison"):
+        rows.append(f"<tr><td>E1 vs E2</td><td colspan='2'>{_compare(r)}</td></tr>")
+    table = ("<table><tr><th>Method</th><th>Result</th><th>Confidence</th></tr>" + "".join(rows)
+             + "</table>")
+    texts = "".join(
+        f"<details{' open' if k == r['shown'] else ''}><summary>{METHOD[k][0]}: transcript</summary>"
+        f"<div class='text'>{_text(r[k]['text'])}</div></details>"
+        for k in ("e1", "e2") if (r.get(k) or {}).get("status") == "ok")
+    return head + table + texts
+
+
+def _model_check(r: dict) -> str:
+    """One session's model check: the chosen file, its gaps and shape, and every candidate."""
+    e = html.escape
+    m = r.get("model") or {}
+    chk = m.get("check") or r.get("model_check") or {}
+    if not chk:
+        return ""
+    label = {"exact_file": "✔ exact file", "same_model": "⚠ same model, another file",
+             "not checked": "⚠ not checked", "no_match": "✘ no file matches"}.get(chk.get("label"), "")
+    out = [f"<h3>{e(r['item'])}: {e(label)}</h3>"]
+    if chk.get("label") == "not checked":
+        out.append(f"<p>The slot could not be checked ({e(chk.get('reason', ''))}).</p>")
+    if m:
+        how = "the KV cache alone (tokens[] did not fit)" if chk.get("kv_only") else (
+            chk.get("tokens_from") or "-")
+        out.append(f"<p>Used: <code>{e(os.path.basename(m['path']))}</code> · median gap V "
+                   f"{_gap(chk.get('v_gap'))}, K {_gap(chk.get('k_gap'))} · tokens for the check from {e(how)}"
+                   f"</p>")
+        sh = m.get("shape") or {}
+        keys = [("name", "Name"), ("architecture", "Architecture"), ("file_type", "Quantisation (file type)"),
+                ("n_layer", "Layers"), ("n_vocab", "Vocabulary"), ("n_embd", "Embedding width"),
+                ("n_head", "Attention heads"), ("n_head_kv", "KV heads"), ("head_dim", "Head width"),
+                ("tok_embd_type", "token_embd type"), ("attn_k0_type", "blk.0.attn_k type"),
+                ("attn_v0_type", "blk.0.attn_v type")]
+        out.append("<table><tr><th>Model shape</th><th>Value</th></tr>" + "".join(
+            f"<tr><td>{n}</td><td>{e(str(sh.get(k, '-')))}</td></tr>" for k, n in keys) + "</table>")
+    ss = chk.get("slot_shape") or {}
+    if ss:
+        out.append("<p class='muted'>Slot: " + e(", ".join(f"{k} {v}" for k, v in ss.items())) + "</p>")
+    cands = chk.get("candidates") or []
+    if cands:
+        out.append("<table><tr><th>Candidate file</th><th>Result</th><th>Median gap V</th><th>Median gap K</th>"
+                   "<th>Why</th></tr>" + "".join(
+                       f"<tr><td><code>{e(os.path.basename(c['path']))}</code></td><td>{e(c['label'])}</td>"
+                       f"<td>{_gap(c.get('v_gap'))}</td><td>{_gap(c.get('k_gap'))}</td>"
+                       f"<td>{e(c.get('reason') or ('used' if c['path'] == m.get('path') else ''))}</td></tr>"
+                       for c in cands) + "</table>")
+    return "".join(out)
+
+
+def _keywords(search: dict | None) -> str:
+    """The latest keyword search: counts and one row per hit."""
+    e = html.escape
+    if not search:
+        return "<p>No keyword search has been run (menu option 4, or <code>tokentrail search</code>).</p>"
+    counts = ", ".join(f"<b>{e(k)}</b>: {n}" for k, n in search["counts"].items())
+    head = (f"<p>Searched {_when(search['searched_utc'])} in: {e('; '.join(search['searched']))}. "
+            f"Hits per keyword: {counts}.</p>")
+    rows = []
+    for h in search["hits"]:
+        if h["where"] == "transcript":
+            where = (f"{e(h['item'])} · {h['method'].upper()} · message {h['message'] + 1} "
+                     f"({e(ROLE.get(h['role'], 'unattributed'))}{', reasoning' if h['in_reasoning'] else ''})")
+        else:
+            where = f"evidence <code>{e(os.path.basename(h['file']))}</code> @ byte {h['offset']:,} ({h['encoding']})"
+        ctx = e(h["context"])
+        ctx = re.sub(re.escape(e(h["keyword"])), lambda m: f"<mark>{m.group(0)}</mark>", ctx, flags=re.I)
+        rows.append(f"<tr><td>{e(h['keyword'])}</td><td>{where}</td><td>{ctx}</td></tr>")
+    if not rows:
+        return head + "<p>No hits.</p>"
+    return head + ("<table><tr><th>Keyword</th><th>Where</th><th>Context</th></tr>" + "".join(rows)
+                   + "</table>")
 
 
 def _tamper(r: dict) -> str:
@@ -341,6 +449,11 @@ def render(rep: dict) -> str:
         summary.append(f"<b class='bad'>{len(warned)} session(s) were recovered with a model file that is not "
                        "confirmed as the exact file</b>: see Recovered sessions.")
 
+    if rep["search"]:
+        n = len(rep["search"]["hits"])
+        summary.append(f"Keyword search: {n} hit(s) for {len(rep['search']['keywords'])} keyword(s); see "
+                       "Keyword hits.")
+
     def badge(good, yes, no):
         return f"<li class='{'good' if good else 'bad'}'>{'✔' if good else '✘'} {yes if good else no}</li>"
 
@@ -385,8 +498,10 @@ def render(rep: dict) -> str:
     models = "".join(f"<tr><td><code>{e(p)}</code></td><td><code class='hash'>{e(s)}</code></td></tr>"
                      for p, s in used)
 
-    tl = "".join(f"<tr><td>{_when(t)}</td><td>{e(what)}</td><td>{e(src)}</td></tr>"
-                 for t, what, src in rep["timeline"])
+    tl = "".join(f"<tr><td>{_when(t)}</td><td>{e(item)}</td><td><code>{e(src)}</code></td><td>{e(what)}</td></tr>"
+                 for t, item, src, what in rep["timeline"])
+    per_session = "".join(_session(r, rep["items"]) for r in rec)
+    checks = "".join(_model_check(r) for r in rec)
     acts = "".join(f"<tr><td>{_when(x['utc'])}</td><td>{e(x['action'])}</td><td>{e(x['user'])}@{e(x['host'])}</td>"
                    f"<td><code class='hash'>{e(x['prev_sha256'][:16])}…</code></td></tr>" for x in rep["actions"])
 
@@ -462,6 +577,21 @@ are combined; the session(s) each message was found in are shown on its right.</
 
 <h2>Recovered sessions</h2>
 {sess_html}
+<h3>Transcript per session</h3>
+<p class="muted">Each session on its own, with each method's result and how sure it is. E1 is exact when it
+works. E2 marks every cell confident (one token), ambiguous (several possible) or duplicate (tokens with
+identical memory entries); the K check recomputes the key for each confident cell from the model file.</p>
+{per_session or "<p>None yet.</p>"}
+
+<h2>Model check</h2>
+<p class="muted">Before recovery, every candidate model file is compared with the session: its shape must fit,
+then layer-0 V and K are recomputed for the session's tokens. The gap is |stored − recomputed| / |stored|;
+at or below the cache's noise floor (1e-4 F16, 2e-3 q8_0) means the exact file, up to 10% another file of the
+same model.</p>
+{checks or "<p>None yet.</p>"}
+
+<h2>Keyword hits</h2>
+{_keywords(rep["search"])}
 
 <h2>Evidence and integrity</h2>
 <h3>Evidence acquired</h3>
@@ -472,8 +602,9 @@ are combined; the session(s) each message was found in are shown on its right.</
 {f"<table><tr><th>Model file</th><th>SHA-256</th></tr>{models}</table>" if models else "<p>None yet.</p>"}
 
 <h2>Timeline</h2>
-<p class="muted">File times come from the evidence's file system; examiner activity from this case's log.</p>
-<table><tr><th>Time</th><th>Event</th><th>Source</th></tr>{tl}</table>
+<p class="muted">File times (modified, metadata changed, opened) of every item found as a file, from the
+evidence's file system. Items carved out of an image have no file times.</p>
+<table><tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>{tl}</table>
 
 <h2>What this report cannot show</h2>
 <ul>{''.join(f'<li>{e(x)}</li>' for x in LIMITS)}</ul>
