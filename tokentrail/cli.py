@@ -11,10 +11,12 @@ import os
 import sys
 from pathlib import Path
 
-from tokentrail import HOME, VERSION, tokens
+from tokentrail import HOME, VERSION
 from tokentrail.case import Case, inside, resolve, utc_now, write_json
 
 SLOT_KINDS = ("llama_slot", "llama_session")
+# Small app records copied into the case; slot files and models stay where they are
+COLLECT_KINDS = ("app_log", "cli_history", "sqlite_db", "sqlite_wal", "lmstudio_json")
 
 
 def sha256_file(path: str | Path, limit: int | None = None) -> str:
@@ -33,7 +35,8 @@ def sha256_file(path: str | Path, limit: int | None = None) -> str:
 
 # --------------------------------------------------------------------------- ingest
 def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = True,
-           evidence_type: str | None = None, first_name: str = "", last_name: str = "") -> dict:
+           evidence_type: str | None = None, first_name: str = "", last_name: str = "",
+           mem_scan: bool = False, no_db: bool = False, scan_options: dict | None = None) -> dict:
     """Acquire one input into the case (read-only): hash, classify, carve, extract token history.
     Returns the manifest."""
     from tokentrail import acquire
@@ -45,19 +48,15 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
         raise SystemExit("the case folder must not be inside the evidence (or the evidence in the case)")
     case.create_if_missing(first_name, last_name)
     label, d = case.new_ingest_dir()
-    man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True)
+    man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True,
+                          mem_scan=mem_scan, skip_db=no_db, collect_kinds=COLLECT_KINDS,
+                          **(scan_options or {}))
     for it in man["items"]:
         it["id"] = f"{label}-{it['id']}"
-        if it["carved_path"]:
-            it["carved_path"] = os.path.relpath(it["carved_path"], case.root).replace(os.sep, "/")
-        if it["kind"] in SLOT_KINDS and it["extraction"]:
-            try:
-                tk = tokens.unpack(it["extraction"]["tokens"])
-                it["extraction"]["token_format"] = tk["format"]
-                it["extraction"]["n_token_ids"] = len(tk["ids"])
-            except ValueError as e:
-                it["notes"].append(f"token words not decodable: {e}")
-    if man["mode"] == "image-carve":
+        for key in ("carved_path", "collected_path"):
+            if it[key]:
+                it[key] = os.path.relpath(it[key], case.root).replace(os.sep, "/")
+    if man["mode"].startswith("image-carve"):
         _exact_lengths(case, man, src)
     meta = case.meta()
     examiner = " ".join(x for x in (first_name.strip(), last_name.strip()) if x) or meta["examiner"]
@@ -143,7 +142,11 @@ def cmd_ingest(a) -> int:
     first, last = a.first_name or "", a.last_name or ""
     if a.examiner and not (first or last):
         first, _, last = a.examiner.partition(" ")
-    man = ingest(a.input, case, image=a.image, verify=a.verify, first_name=first, last_name=last)
+    options = {"min_run": a.min_run, "vocab_size": a.vocab_size}
+    if a.anchor_token:
+        options["anchors"] = {t: "user-supplied" for t in a.anchor_token}
+    man = ingest(a.input, case, image=a.image, verify=a.verify, first_name=first, last_name=last,
+                 mem_scan=a.mem_scan, no_db=a.no_db, scan_options=options)
     acquire._print_summary(man)
     print(f"\ncase: {case.root.name}  ({case.root})")
     print(f"manifest: {case.root / 'ingest' / man['ingest'] / 'manifest.json'}")
@@ -161,7 +164,8 @@ def _verify(case: Case, it: dict) -> tuple[bool, str]:
     if not p.exists():
         return False, f"missing: {p}"
     if it["discovered_via"] == "carved":
-        got = sha256_file(p, it["extraction"]["kv_blob_offset"] - it["offset"])
+        got = sha256_file(p, it.get("hashed_bytes")
+                          or it["extraction"]["kv_blob_offset"] - it["offset"])
     else:
         got = sha256_file(p)
     return got == it["sha256"], got
@@ -487,6 +491,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--examiner", help="examiner full name, instead of --first-name/--last-name")
     p.add_argument("--no-verify", dest="verify", action="store_false",
                    help="skip re-hashing a file input after acquisition")
+    p.add_argument("--mem-scan", action="store_true",
+                   help="memory image or process dump: also find token arrays and chat text")
+    p.add_argument("--vocab-size", type=int, default=262_144,
+                   help="the model's vocabulary size, for --mem-scan (Qwen 151936)")
+    p.add_argument("--min-run", type=int, default=16, help="shortest token array to report")
+    p.add_argument("--anchor-token", type=int, action="append", metavar="ID",
+                   help="chat-template token that starts a token array (repeatable)")
+    p.add_argument("--no-db", action="store_true",
+                   help="do not read or hash SQLite databases (for real machines)")
     p.set_defaults(func=cmd_ingest)
 
     p = sub.add_parser("recover", help="E1 (tokens[]) and E2 (layer-0 KV cache), model checked first")

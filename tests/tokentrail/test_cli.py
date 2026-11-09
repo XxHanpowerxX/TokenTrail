@@ -105,7 +105,7 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(slot["id"].startswith("I01-"))
         self.assertEqual(slot["sha256"], extract.sha256_file(self.slot))
         self.assertEqual(slot["extraction"]["token_format"], "server_tokens_v1")
-        self.assertEqual(slot["extraction"]["n_token_ids"], len(CONV))
+        self.assertEqual(slot["extraction"]["n_tokens"], len(CONV))
 
     def test_recover_e1_transcript_starts_with_system_and_report_is_written(self):
         self.ingest(str(self.ev))
