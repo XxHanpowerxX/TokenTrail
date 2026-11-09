@@ -8,22 +8,21 @@ end-to-end on a real Qwen model (llama.cpp build b11889).
 
 | File | What it does |
 |---|---|
-| `tokentrail_extract.py` | Core parser: reads a slot file, extracts the token history, locates the KV blob, decodes to text. Auto-detects both the classic and the new extended slot layout. |
-| `tokentrail_acquire.py` | Pipeline: ingest a file / folder / raw image, discover + carve artifacts, hash them, collect them, write an evidence manifest. |
+| `tokentrail/extract.py` | Core parser: reads a slot file, extracts the token history, locates the KV blob, decodes to text. Auto-detects both the classic and the new extended slot layout. |
+| `tokentrail/acquire.py` | Pipeline: ingest a file / folder / raw image, discover + carve artifacts, hash them, collect them, write an evidence manifest. |
 | `capture_evidence.sh` | Part A capture: run scripted chats through llama.cpp, save + hash slot files, record ground truth + manifest into a dated run folder. |
 | `build_deleted_disk.py` | Builds a raw ext4 image with slot files, deletes some, keeps writing, and records what was deleted and when. Needs Linux/WSL, no root. |
 | `validate_slotfile.sh` | Proves the extractor reads a given llama.cpp build's format (decodes a captured slot and matches the known prompt). |
 
-Requirements: `pip install -r requirements.txt` from the repo root (token blocks are
-unwrapped by `poc/src/parse_state.py`). Decoding tokens to
+Run these from the repo root. Parsing and carving use only the standard library. Decoding tokens to
 text needs `llama-cpp-python` **or** a running `llama-server` (`/detokenize`).
 The shell scripts need `curl`, `jq`, `sha256sum`.
 
 ## Quick start
 
 ```bash
-python3 tokentrail_extract.py --selftest      # should print SELFTEST OK
-python3 tokentrail_acquire.py --selftest      # should print SELFTEST OK
+python3 -m tokentrail.extract --selftest      # should print SELFTEST OK
+python3 -m tokentrail.acquire --selftest      # should print SELFTEST OK
 ```
 
 ## Capturing evidence (Part A)
@@ -53,20 +52,20 @@ build correctly. If a future build changes the format again, this catches it.
 
 ```bash
 # one slot file -> metadata + decoded transcript (needs the model)
-python3 tokentrail_extract.py tt_slots/slotA.bin --model ./models/<model>.gguf --transcript
+python3 -m tokentrail.extract tt_slots/slotA.bin --model ./models/<model>.gguf --transcript
 
 # a folder -> find artifacts, collect them, write a manifest
-python3 tokentrail_acquire.py /path/to/folder --out collected/ --manifest report.json
+python3 -m tokentrail.acquire /path/to/folder --out collected/ --manifest report.json
 
 # a raw disk/memory image -> carve artifacts out
-python3 tokentrail_acquire.py disk.raw --image --out carved/ --manifest report.json
+python3 -m tokentrail.acquire disk.raw --image --out carved/ --manifest report.json
 
 # a RAM image / process dump of a RUNNING engine (Ollama, LM Studio, llama-server)
 # -> also recover header-less token arrays + chat text (no slot file needed)
-python3 tokentrail_acquire.py ollama.dmp --mem-scan --vocab-size 151936 --out carved/ --manifest report.json
+python3 -m tokentrail.acquire ollama.dmp --mem-scan --vocab-size 151936 --out carved/ --manifest report.json
 
 # sweep the known local-LLM locations automatically (no path)
-python3 tokentrail_acquire.py --out collected/
+python3 -m tokentrail.acquire --out collected/
 ```
 
 ## Usage notes (read these)
@@ -108,6 +107,6 @@ token array · KV-cell blob`. Recent builds wrap the token list as
 `[-1, version, count, ids…, media_count]`, with offset +8 holding the wrapper length,
 so the token **count moved to offset +20, the token array to +24**, and the KV blob
 starts at `12 + 4 × (value at +8)` (classic layout: count +8, tokens +12).
-`tokentrail_extract.py` auto-detects which layout a file uses (a `-1` at offset 12
+`tokentrail/extract.py` auto-detects which layout a file uses (a `-1` at offset 12
 ⇒ extended layout), so it reads both. The token IDs decode to text deterministically through the model's
 tokenizer — that is the court-grade transcript.
