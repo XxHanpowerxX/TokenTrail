@@ -53,11 +53,11 @@ Sample folder: **DRIVE-LINK-PENDING**
 3. **Run one command.** `python -m recovery poc/models/qwen3-4b.gguf work/public_sample/slots/s1_canary.bin` (the first run takes about 30 s to build its table).
 4. **Compare** the transcript with `work/public_sample/expected/s1_canary.e2.txt`. It contains the planted code `ZEPHYR-7429`.
 
-To see tampering caught, run the same command on `slots/s1_canary_tampered.bin`: E2 still reads `ZEPHYR-7429` from the KV cache, while E1 (`python poc/src/e1_transcript.py poc/models/qwen3-4b.gguf <slot>`) reads the forged `ZEPHYR-1234` from `tokens[]`.
+To see tampering caught, run the same command on `slots/s1_canary_tampered.bin`: E2 still reads `ZEPHYR-7429` from the KV cache, while E1 (`python poc/src/e1_transcript.py poc/models/qwen3-4b.gguf <slot>`) reads the forged `ZEPHYR-1234` from `tokens[]`. The key check also warns that `tokens[]` disagrees with the KV cache at the 4 edited positions.
 
 | File | SHA-256 |
 |---|---|
-| `manifest.json` | `e62589e6288282ef0afa472e67e23e8772bb37c536b4dc761de11a30834fef6c` |
+| `manifest.json` | `685eafdecca94733f725c0ea70bf0492262269ea1bc7012d35eb0d77e875a9ff` |
 | `slots/s1_canary.bin` | `a85a3c0bdc9d1a1f706f89f3c3bc908943354803b894a2b539886d9fa6e807f1` |
 | `slots/s1_canary_tampered.bin` | `6649e7f76433a38b0443081aa73752803e8b80a7ce738f2ccbba678120ea37c5` |
 | `slots/s2_plain.bin` | `5b02da24aec5d95ff0682b8801dc9e6326473b7ccebbc32c8b6b854efb4b4f3b` |
