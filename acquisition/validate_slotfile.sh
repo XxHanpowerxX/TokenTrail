@@ -12,7 +12,7 @@
 # Week-1 go/no-go check, automated.
 #
 # Requires: llama-server (from llama.cpp), a .gguf model, curl, jq, python3,
-#           and tokentrail_extract.py next to this script.
+#           and the repo's tokentrail package.
 #
 # Usage:
 #   ./validate_slotfile.sh /path/to/llama-server /path/to/model.gguf [port]
@@ -26,12 +26,12 @@ PORT="${3:-8081}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SLOTDIR="$HERE/tt_slots"
 BASE="http://127.0.0.1:${PORT}"
-EXTRACT="$HERE/tokentrail_extract.py"
+EXTRACT="$HERE/../tokentrail/extract.py"
 
 for bin in curl jq python3; do
   command -v "$bin" >/dev/null 2>&1 || { echo "missing dependency: $bin"; exit 1; }
 done
-[ -f "$EXTRACT" ] || { echo "tokentrail_extract.py not found next to this script"; exit 1; }
+[ -f "$EXTRACT" ] || { echo "tokentrail/extract.py not found in the repo"; exit 1; }
 [ -x "$LLAMA_SERVER" ] || { echo "llama-server not executable: $LLAMA_SERVER"; exit 1; }
 [ -f "$MODEL" ] || { echo "model not found: $MODEL"; exit 1; }
 
@@ -81,7 +81,7 @@ save "slotA.bin"; echo "    saved slotA.bin"
 echo
 echo "================= GROUND-TRUTH CHECK (decode slotA) ================="
 # 1) extract the token ids from the slot file with OUR parser (via --json)
-python3 "$EXTRACT" "$SLOTDIR/slotA.bin" --json "$SLOTDIR/slotA.json" >/dev/null
+PYTHONPATH="$HERE/.." python3 -m tokentrail.extract "$SLOTDIR/slotA.bin" --json "$SLOTDIR/slotA.json" >/dev/null
 TOKS="$(jq -c '.tokens' "$SLOTDIR/slotA.json")"
 NTOK="$(jq '.tokens | length' "$SLOTDIR/slotA.json")"
 # 2) turn those ids back into text with the server's own tokenizer
@@ -105,7 +105,7 @@ chat "$M2" >/dev/null
 save "slotB.bin"; echo "    saved slotB.bin"
 echo "    (classic: tokens@12, KV@12+n*4; extended: tokens@24, KV@24+n*4+4 for media_count)"
 for s in slotA slotB; do
-  python3 "$EXTRACT" "$SLOTDIR/$s.bin" | jq -r --arg s "$s" \
+  PYTHONPATH="$HERE/.." python3 -m tokentrail.extract "$SLOTDIR/$s.bin" | jq -r --arg s "$s" \
     '(if .tokens_offset == 24 then 4 else 0 end) as $t
      | "    \($s): n_tokens=\(.n_tokens)  tokens_offset=\(.tokens_offset)  kv_blob_offset=\(.kv_blob_offset)  (expect \(.tokens_offset + .n_tokens*4 + $t))",
        "           kv cells=\(.kv_info.cell_count // "?")  layers=\(.kv_info.n_layer // "?")  slot_end=\(.slot_end // "not parsed")  file size=\(.size)  \(if .slot_end == .size then "(exact end VERIFIED)" else "(exact end NOT verified)" end)"'

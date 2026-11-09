@@ -22,8 +22,8 @@ from pathlib import Path
 
 import requests
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import tokentrail_extract as tt  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+from tokentrail import extract as tt  # noqa: E402
 from capture_app import CONVERSATIONS, SEED, dump_process, sha256_file  # noqa: E402
 
 PORT = 8282
