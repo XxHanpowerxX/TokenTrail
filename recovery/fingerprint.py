@@ -64,9 +64,7 @@ def fingerprint(slot_path: str, model_paths: list[str], use_tokens: bool = True)
                 sha = sha256_file(path)
                 table = load(m, tables_path(sha), sha).for_cache(s["v_type"], s["n_rot_v"])
                 ids, c["tokens_from"] = nearest_tokens(table, s["V"][0][cells])[0], "nearest V row"
-            v, k = simulate_kv(m, ids, pos[cells])
-            v = rel_gap(s["V"][0][cells], to_cache(v, s["v_type"], s["n_rot_v"]))
-            k = rel_gap(s["K"][0][cells], to_cache(k, s["k_type"], s["n_rot_k"]))
+            v, k = kv_gaps(m, s, ids, cells)
             c.update(v_gap=float(np.median(v)), k_gap=float(np.median(k)))
             c.update(max_gap=float(max(v.max(), k.max())), cells=len(cells))
             c["label"] = classify(c["v_gap"], c["k_gap"], s["v_type"], s["k_type"])
@@ -158,6 +156,14 @@ def simulate_kv(m: Model, ids: np.ndarray, pos: np.ndarray) -> tuple[np.ndarray,
     k = k.reshape(len(ids), m.n_head_kv, m.head_dim)
     k = rms_norm_engine(k, m.weight("blk.0.attn_k_norm.weight").reshape(-1), m.eps)
     return v, rope_neox(k, pos, m.rope_base).reshape(len(ids), -1)
+
+
+def kv_gaps(m: Model, s: dict, ids: np.ndarray, cells: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the V and K gaps of a stream's cells, recomputed as if they held tokens ids."""
+    v, k = simulate_kv(m, ids, s["pos"][cells])
+    v = rel_gap(s["V"][0][cells], to_cache(v, s["v_type"], s["n_rot_v"]))
+    k = rel_gap(s["K"][0][cells], to_cache(k, s["k_type"], s["n_rot_k"]))
+    return v, k
 
 
 def rope_neox(k: np.ndarray, pos: np.ndarray, base: float) -> np.ndarray:

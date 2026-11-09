@@ -28,9 +28,25 @@ Before E2, the CLI checks which model file made the slot, and refuses a file tha
    - `same_model` is refused unless `--allow-same-model` is given. Then a `WARNING` is printed before and after the transcript and saved in the JSON.
    - `no_match` is never used.
 
+## Key check
+
+After E2, the CLI checks each recovered token against the cache, as the proposal promises ("verifying each token by recomputing its keys"). Results: [`experiments/key_check/`](../experiments/key_check/README.md).
+
+1. For each cell, layer-0 K and V are recomputed from its token and position with the selected model file (the same maths as the model file check), and compared with the stored K and V.
+2. A cell is consistent with the cache when both gaps are at or below the cutoff: 1e-3 (F16) or 2e-3 (q8_0). These are the largest gaps of a correct token on the 16 PoC slots, 4.5e-4 and 1.1e-3, rounded up.
+3. It runs twice:
+   - **E2 tokens:** open cells (ambiguous, duplicate) are not checked.
+   - **`tokens[]` (E1):** a cell that fails means `tokens[]` disagrees with the cache. The CLI prints a `WARNING` with the positions, a sign that `tokens[]` was edited.
+4. The counts and failing positions go in the JSON report under `key_check`. The check does not change any verdict.
+   - It runs only with an `exact_file` model. With `--allow-same-model` it is skipped, because another file's gaps (1–7%) would fail every cell.
+5. **What a pass means:** the cache is consistent with that token, not that no other token is.
+   - Duplicate tokens (identical embeddings) have identical K and V, so they always pass for each other.
+   - In the cluster of near-identical embeddings, swapping a token for its nearest other row passes 167 of 288 times (F16) and 59 of 284 (q8_0).
+   - Every other swap measured fails, with the smallest gap 0.33, over 165 times the cutoff.
+
 ## Modules and running
 
-`fingerprint` (model file check), `engine_table` (V table), `verdicts` (rules, E1), `slots` (slot file in), `render` (transcript markers, JSON report), and the CLI in `__main__`. Importing `recovery` puts `poc/src` on `sys.path`. Use the `poc/.venv` Python (`poc/requirements.txt`), from the repo root:
+`fingerprint` (model file check), `keycheck` (key check), `engine_table` (V table), `verdicts` (rules, E1), `slots` (slot file in), `render` (transcript markers, JSON report), and the CLI in `__main__`. Importing `recovery` puts `poc/src` on `sys.path`. Use the `poc/.venv` Python (`poc/requirements.txt`), from the repo root:
 
 ```
 python -m recovery <model.gguf | models dir> <slot.bin> [--use-stored] [--json out.json]
@@ -46,5 +62,5 @@ The V table (151,936 × 1,024 float32, 0.62 GB) is built on first use in about 3
 
 - Mixed-file F16 noise reached 1.26e-4, above the 1e-4 floor: headroom over the cutoff is 1.6×, not the planned 3.2×.
 - On q8_0, ambiguous cluster cells have a median of 2,062 candidates, which says little more than "in the cluster".
-- E1 and KV disagreeing (a sign of an edited `tokens[]`) is not flagged.
+- An edit of `tokens[]` that swaps tokens inside the cluster, or between duplicates, is often not flagged (key check above).
 - One machine, one build, 16 threads. Floors are per model; other models need their own measurement.
