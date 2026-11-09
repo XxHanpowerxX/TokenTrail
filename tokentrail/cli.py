@@ -1,7 +1,8 @@
-"""Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
+"""Command line: tokentrail {ingest,recover,search,report} [--case NAME|DIR] ...  (no arguments: menu)
 
 ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
 recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared
+search   keyword search in the recovered transcripts and, with --raw, the evidence bytes
 report   examiner report: <case>/<case id>.html
 """
 
@@ -188,28 +189,55 @@ def model_candidates(case: Case, models: list[str] | str | None) -> list[str]:
 
 
 def check_model(slot: Path, candidates: list[str], allow_same_model: bool) -> dict:
-    """Name the model file that made the slot (recovery/fingerprint.py). Returns {path, label,
-    verified, warning, v_gap, k_gap, tokens_from, reason}; raises NoModelMatch to refuse."""
+    """Name the model file that made the slot (recovery/fingerprint.py).
+
+    Returns {path, label, verified, warning, v_gap, k_gap, tokens_from, slot_shape, candidates}, every
+    candidate with its label, gaps and reason. Raises NoModelMatch (with .record) to refuse.
+    """
     from recovery.fingerprint import EXACT, NoModelMatch, fingerprint, select
 
+    def record(fp, best=None, warning="", kv_only=False):
+        cands = [{k: c.get(k) for k in ("path", "label", "v_gap", "k_gap", "max_gap", "cells",
+                                        "tokens_from", "reason")} for c in fp["candidates"]]
+        best = best or {}
+        return {"path": best.get("path"), "label": best.get("label", "no_match"),
+                "verified": best.get("label") == EXACT, "warning": warning,
+                "v_gap": best.get("v_gap"), "k_gap": best.get("k_gap"),
+                "tokens_from": best.get("tokens_from"), "kv_only": kv_only,
+                "slot_shape": fp.get("shape", {}), "candidates": cands}
+
     try:
-        fp = fingerprint(str(slot), candidates)
+        fp, kv_only = fingerprint(str(slot), candidates), False
         try:
             best, warning = select(fp, allow_same_model)
         except NoModelMatch:  # tokens[] may be edited: name the model from the KV cache alone
-            fp = fingerprint(str(slot), candidates, use_tokens=False)
+            fp, kv_only = fingerprint(str(slot), candidates, use_tokens=False), True
             best, warning = select(fp, allow_same_model)
-    except NoModelMatch:
+    except NoModelMatch as e:
+        e.record = record(fp, kv_only=kv_only)
         raise
     except Exception as e:  # a session file (ggsn) or a damaged slot cannot be fingerprinted
+        why = f"{type(e).__name__}: {e}"
         if len(candidates) != 1:
-            raise NoModelMatch(f"the model check cannot read this slot ({type(e).__name__}: {e}); "
-                               "give the one model file to use") from None
+            err = NoModelMatch(f"the model check cannot read this slot ({why}); give the one model file")
+            err.record = {"label": "not checked", "reason": why, "candidates": []}
+            raise err from None
         return {"path": candidates[0], "label": "not checked", "verified": False,
-                "warning": f"model not checked: {type(e).__name__}: {e}", "reason": str(e)}
-    return {"path": best["path"], "label": best["label"], "verified": best["label"] == EXACT,
-            "warning": warning, "v_gap": best.get("v_gap"), "k_gap": best.get("k_gap"),
-            "tokens_from": best.get("tokens_from")}
+                "warning": f"model not checked: {why}", "reason": why, "candidates": []}
+    return record(fp, best, warning, kv_only)
+
+
+def model_shape(m) -> dict:
+    """The model file's shape and quantisation, from its GGUF header."""
+    import gguf
+
+    out = m.fingerprint()
+    ft = m._i("general.file_type")
+    try:
+        out["file_type"] = gguf.LlamaFileType(ft).name.removeprefix("MOSTLY_") if ft is not None else None
+    except ValueError:
+        out["file_type"] = str(ft)
+    return out
 
 
 def recover(case: Case, models: list[str] | str | None = None, *, items: list[str] | None = None,
@@ -257,7 +285,7 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
                 raise RuntimeError(f"hash check failed ({got}); evidence changed since ingest")
             fp = check_model(path, candidates, allow_same_model)
             m, sha = model(fp["path"])
-            res["model"] = {"path": fp["path"], "sha256": sha, "fingerprint": m.fingerprint(), "check": fp}
+            res["model"] = {"path": fp["path"], "sha256": sha, "shape": model_shape(m), "check": fp}
             if method in ("both", "e1"):
                 res["e1"] = run_e1(m, path)
             if method in ("both", "e2"):
@@ -273,6 +301,8 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
             res.update(status="ok", shown=shown, turns=res[shown]["turns"], text=res[shown]["text"])
         except Exception as e:  # one bad item (or a refused model) must not stop the rest
             res.update(status="failed", error=f"{type(e).__name__}: {e}")
+            if getattr(e, "record", None):
+                res["model_check"] = e.record
         res.get("e1", {}).pop("ids", None)  # the ids are in the manifest
         out = case.root / "recovered" / f"{it['id']}.json"
         write_json(out, res)
@@ -342,7 +372,9 @@ def run_e2(m, sha: str, path: Path, cache: str | None) -> dict:
         st = read_layer0(path)
         r = invert_state(load(m, cache or tables_path(sha), sha), st)
         turns = transcript(*transcript_ids(m, r))
-        return dict(report(r), status="ok", turns=turns, text=render(turns), _verdicts=r,
+        rep = report(r)
+        verdicts = rep.pop("status")
+        return dict(rep, status="ok", verdicts=verdicts, turns=turns, text=render(turns), _verdicts=r,
                     read_bytes=st["read_bytes"], file_size=st["file_size"],
                     cells_total=st["cells_total"], cells_read=st["cells_read"],
                     truncated=st["truncated"], k_check=k_check(m, r, st["streams"][0]))
@@ -414,6 +446,21 @@ def cmd_recover(a) -> int:
     return 0 if all(d["status"] == "ok" for d in done) else 1
 
 
+# --------------------------------------------------------------------------- search
+def cmd_search(a) -> int:
+    """CLI wrapper of search.search()."""
+    from tokentrail.search import search
+
+    words = list(a.keyword or [])
+    if a.keywords_file:
+        words += Path(a.keywords_file).read_text(encoding="utf-8").splitlines()
+    out = search(Case(resolve(a.case)), words, raw=a.raw)
+    for k, n in out["counts"].items():
+        print(f"{n:6d}  {k}")
+    print(f"saved {Case(resolve(a.case)).root / 'search.json'}; shown in the next report")
+    return 0
+
+
 # --------------------------------------------------------------------------- report
 def report(case: Case) -> Path:
     """Write <case>/<case id>.html and return its path."""
@@ -462,6 +509,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="accept another file of the same model when the exact file is not available")
     p.add_argument("--cache", help="E2 table file (default work/engine_tables/<model sha256[:16]>.npz)")
     p.set_defaults(func=cmd_recover)
+
+    p = sub.add_parser("search", help="keyword search in the recovered transcripts (and evidence)")
+    p.add_argument("--case", required=True, help="case name (case01) or folder path")
+    p.add_argument("--keyword", "-k", action="append", help="keyword (repeatable)")
+    p.add_argument("--keywords-file", help="text file with one keyword per line")
+    p.add_argument("--raw", action="store_true",
+                   help="also search the raw evidence bytes (UTF-8 and UTF-16LE; slow on large images)")
+    p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("report", help="write <case>/<case id>.html")
     p.add_argument("--case", required=True, help="case name (case01) or folder path")

@@ -2,6 +2,7 @@
 
 import contextlib
 import gc
+import json
 import os
 import io
 import struct
@@ -255,8 +256,8 @@ def fake_fingerprint(label="exact_file"):
     return fp
 
 
-class E2(unittest.TestCase):
-    """E1 and E2 as two methods on real slot layouts: layer 0 only, comparison, cut files, carving."""
+class SlotCase(unittest.TestCase):
+    """Real slot layouts, a tiny GGUF, its V table and a model check that names it."""
 
     def setUp(self):
         from recovery.engine_table import EngineTables
@@ -292,6 +293,10 @@ class E2(unittest.TestCase):
         run("ingest", str(self.ev / "s.slot"), "--case", str(self.case))
         code, out = run("recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf"))
         return code, out, Case(self.case).recovered()[0]
+
+
+class E2(SlotCase):
+    """E1 and E2 as two methods on real slot layouts: layer 0 only, comparison, cut files, carving."""
 
     def test_e2_reads_only_layer0_and_recovers_the_chat_without_tokens(self):
         from tokentrail.layer0 import read_layer0
@@ -377,3 +382,59 @@ class E2(unittest.TestCase):
         )
         shown = sorted(r["shown"] for r in Case(self.case).recovered())
         self.assertEqual(shown, ["e1", "e2"])
+
+
+class ReportSections(SlotCase):
+    """Model check, per-session confidence, keyword hits and the file-time timeline in the report."""
+
+    def test_report_shows_model_check_confidence_keywords_and_file_times(self):
+        self.recover(server_words(CONV))
+        res = Case(self.case).recovered()[0]
+        self.assertEqual(res["e2"]["verdicts"], {"confident": len(CONV)})
+        self.assertEqual(res["model"]["shape"]["n_layer"], 1)
+        self.assertEqual(res["model"]["check"]["candidates"][0]["label"], "exact_file")
+
+        code, out = run("search", "--case", str(self.case), "-k", "there", "-k", "absent", "--raw")
+        self.assertEqual(code, 0)
+        hits = json.loads((self.case / "search.json").read_text(encoding="utf-8"))["hits"]
+        where = sorted({(h["where"], h.get("method")) for h in hits if h["keyword"] == "there"})
+        self.assertEqual(where, [("transcript", "e1"), ("transcript", "e2")])  # not in the raw ids
+
+        run("report", "--case", str(self.case))
+        page = (self.case / "case.html").read_text(encoding="utf-8")
+        for s in (
+            "<h2>Model check</h2>",
+            "Median gap V",
+            "Model shape",
+            "Layers",
+            "Transcript per session",
+            "18 confident, 0 ambiguous, 0 duplicate cells",
+            "K check not possible",
+            "<h2>Keyword hits</h2>",
+            "<mark>there</mark>",
+            "<b>absent</b>: 0",
+            "s.slot",
+        ):
+            self.assertIn(s, page)
+        self.assertNotIn("examiner activity</td>", page)  # the timeline holds file times only
+        self.assertIn("modified</td>", page)
+
+    def test_refused_model_shows_every_candidate(self):
+        with mock.patch("recovery.fingerprint.fingerprint", fake_fingerprint("no_match")):
+            self.recover(server_words(CONV))
+        run("report", "--case", str(self.case))
+        page = (self.case / "case.html").read_text(encoding="utf-8")
+        self.assertIn("no file matches", page)
+        self.assertIn("model.gguf", page)
+
+    def test_raw_search_finds_utf16_text_in_evidence(self):
+        from tokentrail.search import search_raw
+
+        f = self.ev / "blob.bin"
+        f.write_bytes(
+            b"\x00" * 50 + "Secret Plan".encode("utf-16-le") + b"\x00" * 50 + b"secret plan"
+        )
+        hits = search_raw(str(f), ["secret plan"])
+        self.assertEqual(
+            [(h["encoding"], h["offset"]) for h in hits], [("utf-8", 122), ("utf-16-le", 50)]
+        )

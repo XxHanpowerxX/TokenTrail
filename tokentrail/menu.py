@@ -192,6 +192,28 @@ def do_recover() -> None:
         print(f"WARNING: E1 and E2 disagree in {', '.join(flagged)}: tokens[] may have been edited.")
 
 
+def do_search() -> None:
+    """4. Keyword search: transcripts, optionally the raw evidence."""
+    from tokentrail.search import search
+
+    case = pick_case("search")
+    if case is None:
+        return
+    words = []
+    print("\nKeywords, one per line (empty line to finish):")
+    while w := ask("  > "):
+        words.append(w)
+    if not words:
+        return
+    raw = yes("Also search the raw evidence bytes? (finds text outside recovered sessions; slow on large "
+              "images)", False)
+    out = search(case, words, raw=raw)
+    print()
+    for k, n in out["counts"].items():
+        print(f"  {n:6d} hit(s)  {k}")
+    print("Saved; the hits appear in the next report (3. Generate report).")
+
+
 def do_report() -> None:
     """3. Report: <case>/<case id>.html."""
     from tokentrail.cli import report
@@ -210,7 +232,7 @@ def run() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     actions = [("Ingest evidence", do_ingest), ("Recover conversations", do_recover),
-               ("Generate report", do_report)]
+               ("Generate report", do_report), ("Keyword search", do_search)]
     print(f"{LINE}\n TokenTrail {VERSION}: recovery of local LLM conversations\n Cases folder: {CASES}\n{LINE}")
     while True:
         i = choose("Main menu", [a[0] for a in actions], back="Exit")
