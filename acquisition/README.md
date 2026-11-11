@@ -8,21 +8,20 @@ end-to-end on a real Qwen model (llama.cpp build b11889).
 
 | File | What it does |
 |---|---|
-| `tokentrail/extract.py` | Core parser: reads a slot file, extracts the token history, locates the KV blob, decodes to text. Auto-detects both the classic and the new extended slot layout. |
+| `tokentrail/extract.py` | Core parser: reads a slot file, extracts the token history, locates the KV blob. Auto-detects both the classic and the new extended slot layout. |
 | `tokentrail/acquire.py` | Pipeline: ingest a file / folder / raw image, discover + carve artifacts, hash them, collect them, write an evidence manifest. |
 | `capture_evidence.sh` | Part A capture: run scripted chats through llama.cpp, save + hash slot files, record ground truth + manifest into a dated run folder. |
 | `build_deleted_disk.py` | Builds a raw ext4 image with slot files, deletes some, keeps writing, and records what was deleted and when. Needs Linux/WSL, no root. |
 | `validate_slotfile.sh` | Proves the extractor reads a given llama.cpp build's format (decodes a captured slot and matches the known prompt). |
 
-Run these from the repo root. Parsing and carving use only the standard library. Decoding tokens to
-text needs `llama-cpp-python` **or** a running `llama-server` (`/detokenize`).
+Run these from the repo root. Parsing and carving use only the standard library. Turning token ids
+into text is done by the tool (`python -m tokentrail recover`) or a running `llama-server` (`/detokenize`).
 The shell scripts need `curl`, `jq`, `sha256sum`.
 
 ## Quick start
 
 ```bash
-python3 -m tokentrail.extract --selftest      # should print SELFTEST OK
-python3 -m tokentrail.acquire --selftest      # should print SELFTEST OK
+python3 -m unittest tests.tokentrail.test_acquisition   # parser, carving and acquisition checks
 ```
 
 ## Capturing evidence (Part A)
@@ -51,8 +50,8 @@ build correctly. If a future build changes the format again, this catches it.
 ## Extracting from existing artifacts
 
 ```bash
-# one slot file -> metadata + decoded transcript (needs the model)
-python3 -m tokentrail.extract tt_slots/slotA.bin --model ./models/<model>.gguf --transcript
+# one slot file -> metadata (add --tokens-json for the token ids alone)
+python3 -m tokentrail.extract tt_slots/slotA.bin
 
 # a folder -> find artifacts, collect them, write a manifest
 python3 -m tokentrail.acquire /path/to/folder --out collected/ --manifest report.json
