@@ -5,6 +5,7 @@ import gc
 import json
 import os
 import io
+import shutil
 import struct
 import tempfile
 import unittest
@@ -181,6 +182,18 @@ class Pipeline(unittest.TestCase):
         self.assertIn(
             "activity log is missing", (self.case / "case.html").read_text(encoding="utf-8")
         )
+
+    def test_raw_search_skips_model_files_and_a_removed_ingest_label_is_not_reused(self):
+        from tokentrail.search import evidence_files
+
+        self.ingest(str(self.ev))
+        names = [Path(p).name for p in evidence_files(Case(self.case))]
+        self.assertIn("c1.slot", names)
+        self.assertNotIn("model.gguf", names)
+        self.ingest(str(self.slot))
+        shutil.rmtree(self.case / "ingest" / "I01")
+        self.ingest(str(self.slot))
+        self.assertTrue((self.case / "ingest" / "I03" / "manifest.json").exists())
 
     def test_ingest_without_case_opens_the_next_numbered_case(self):
         cases = self.case.parent / "cases"

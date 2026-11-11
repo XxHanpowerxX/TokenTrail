@@ -112,8 +112,8 @@ class Case:
     def new_ingest_dir(self) -> tuple[str, Path]:
         """Return the next ingest label (I01, I02, ...) and its folder."""
         base = self.root / "ingest"
-        n = len([p for p in base.iterdir() if p.is_dir()]) + 1 if base.exists() else 1
-        label = f"I{n:02d}"
+        taken = [int(p.name[1:]) for p in base.glob("I*") if p.name[1:].isdigit()]
+        label = f"I{max(taken, default=0) + 1:02d}"  # highest + 1: a removed folder is not reused
         d = base / label
         d.mkdir(parents=True)
         return label, d
