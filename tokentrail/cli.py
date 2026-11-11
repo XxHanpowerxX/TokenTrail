@@ -6,31 +6,17 @@ report   examiner report: <case>/<case id>.html, with keyword hits in the transc
 """
 
 import argparse
-import hashlib
 import os
 import sys
 from pathlib import Path
 
 from tokentrail import HOME, VERSION
 from tokentrail.case import Case, inside, resolve, utc_now, write_json
+from tokentrail.extract import sha256_file
 
 SLOT_KINDS = ("llama_slot", "llama_session")
 # Small app records copied into the case; slot files and models stay where they are
 COLLECT_KINDS = ("app_log", "cli_history", "sqlite_db", "sqlite_wal", "lmstudio_json")
-
-
-def sha256_file(path: str | Path, limit: int | None = None) -> str:
-    """Return the SHA-256 of a file, or of its first `limit` bytes."""
-    h, left = hashlib.sha256(), limit
-    with open(path, "rb") as f:
-        while left is None or left > 0:
-            block = f.read(1 << 24 if left is None else min(1 << 24, left))
-            if not block:
-                break
-            h.update(block)
-            if left is not None:
-                left -= len(block)
-    return h.hexdigest()
 
 
 # --------------------------------------------------------------------------- ingest
