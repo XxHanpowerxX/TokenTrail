@@ -2,3 +2,5 @@
 *.sh            text eol=lf
 .githooks/*     text eol=lf
 *.yml           text eol=lf
+# Evidence files are hashed in their manifests: store them byte for byte, no line-ending changes.
+evidence/**       -text
