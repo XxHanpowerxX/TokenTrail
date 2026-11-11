@@ -1,0 +1,29 @@
+{
+ "what": "Full RAM image of a clean Windows 11 VM, taken after the scripted Ollama chats",
+ "image": {
+  "file": "ram.raw",
+  "size": 18253611008,
+  "sha256": "ef43f4ce7dcbec94d835e6c0ff8b468686a1c4cbd37d5847eb2381f7b9f87299",
+  "stored": "not in git; kept locally until the shared drive exists"
+ },
+ "tool": {
+  "name": "go-winpmem",
+  "release": "v4.1.dev1 (go-winpmem_amd64_1.0-rc2_signed.exe)",
+  "sha256": "86691bb4af2c17dd9ec4834c04a99ad51e04f780a07d1b05bc382a5d1892e0c4"
+ },
+ "acquired": {
+  "started": "2026-11-11T18:40:29.7776461+08:00",
+  "finished": "2026-11-11T18:40:42.7254019+08:00"
+ },
+ "last_chat_response_utc": "2026-11-11T10:25:11.851567+00:00",
+ "vm": {
+  "os": "Microsoft Windows 11 Pro",
+  "build": "26300",
+  "ram_bytes": 17178710016,
+  "hypervisor": "VMware"
+ },
+ "notes": [
+  "The chats ended about 15 minutes before the image was taken, so Ollama had probably unloaded the model by then.",
+  "A first attempt stopped after 7 of 13 turns because the VM went to sleep; it was discarded and the run repeated from the start."
+ ]
+}

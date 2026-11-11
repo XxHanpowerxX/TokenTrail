@@ -58,5 +58,21 @@
   "longest_run": 1701,
   "dump_gb": 7.61,
   "dump_sha256": "0204449a130896d5f11164b7c6e22a3cc175642da42a9d5bfca2931041f56b92"
+ },
+ "ollama_vm_q8b_think_off": {
+  "canaries_any": "20/20",
+  "canaries_text": "20/20",
+  "canaries_token_runs": "20/20",
+  "per_chat": {
+   "c1_insider": "5/5",
+   "c2_medical": "5/5",
+   "c3_finance": "5/5",
+   "c4_multilingual": "5/5"
+  },
+  "token_runs": 123,
+  "longest_run": 5130,
+  "source": "full RAM image (WinPmem), Windows 11 VM",
+  "image_gb": 18.25,
+  "image_sha256": "ef43f4ce7dcbec94d835e6c0ff8b468686a1c4cbd37d5847eb2381f7b9f87299"
  }
 }

@@ -19,4 +19,4 @@ One test chat was created in each app, collected, deleted in the app, and collec
 
 For LM Studio, only the app's own files were checked. The drive itself was not searched for the deleted file.
 
-This is one chat per app. The collected files themselves are on the shared drive; the manifests here list them with their hashes.
+This is one chat per app. The collected files themselves go on the shared drive once it exists; the manifests here list them with their hashes.
