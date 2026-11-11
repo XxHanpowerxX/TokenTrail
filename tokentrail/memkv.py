@@ -43,28 +43,6 @@ F16_MATCH_TOL = 5e-4
 Q8_0_MATCH_TOL = 5e-3
 SUB_DIM = 16
 
-# Hardcoded fallback model path when --model is omitted (edit as needed)
-DEFAULT_MODEL_PATH = Path(r"work/mock_poc/models/mock_qwen3.gguf")
-
-
-def get_memory_dump_source() -> Path:
-    """Return the memory dump file or directory to scan.
-
-    In the TokenTrail application, the interactive user upload/browse input for a memory image
-    is ``tokentrail.menu.ask_path("file", "memory image")`` (tokentrail/menu.py, ``do_ingest``),
-    and the CLI file input is ``tokentrail.cli.cmd_ingest`` (tokentrail/cli.py, ``input``).
-    """
-    # Linked user memory-file upload source from tokentrail/menu.py (commented out for now):
-    # from tokentrail.menu import ask_path
-    # uploaded = ask_path("file", "memory image")
-    # if uploaded is None:
-    #     raise SystemExit("no memory file selected")
-    # return uploaded
-
-    # Hardcoded path where the memory dumps are located (single dump file or directory):
-    return Path(r"work/memory_dumps")
-
-
 @dataclass
 class KVBlock:
     """One contiguous run of layer-0 V rows found in a memory dump."""
@@ -949,10 +927,9 @@ def format_report(results: list[dict[str, Any]]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--dump", type=Path, default=None,
-                    help="Memory dump file or folder (defaults to get_memory_dump_source())")
-    ap.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH,
-                    help=f"Candidate .gguf model file or directory (default: {DEFAULT_MODEL_PATH})")
+    ap.add_argument("--dump", type=Path, required=True, help="Memory dump file or folder")
+    ap.add_argument("--model", type=Path, required=True,
+                    help="Candidate .gguf model file or directory")
     ap.add_argument("--out", type=Path, default=None,
                     help="Optional output directory for memory_recovery.json and .txt transcripts")
     ap.add_argument("--cache", type=str, default=None,
@@ -967,9 +944,8 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    dump_src = args.dump if args.dump is not None else get_memory_dump_source()
     results = analyze_memory_path(
-        dump_src,
+        args.dump,
         args.model,
         out_dir=args.out,
         cache=args.cache,
