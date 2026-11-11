@@ -10,9 +10,7 @@ All existing scripts were left unmodified.
 
 ## Current Behaviour & Input Configuration
 
-- **Hardcoded dump location (`get_memory_dump_source()` in `tokentrail/memkv.py`)**:
-  - The app's user upload/picker call (`tokentrail.menu.ask_path("file", "memory image")` from `tokentrail/menu.py:do_ingest`, alongside CLI `tokentrail/cli.py:cmd_ingest`) is linked there and commented out.
-  - Below it, `return Path(r"work/memory_dumps")` sets the default dump file or directory path (and `DEFAULT_MODEL_PATH = Path(r"work/mock_poc/models/mock_qwen3.gguf")`).
+- **Inputs**: `--dump` (memory dump file or folder) and `--model` (`.gguf` file or folder) are both required; there are no default paths.
 - **What `memkv.py` scans for and reports**:
   1. **E2 (layer-0 V cache rows, no header)**: Scans mapped RAM across both byte parities for contiguous blocks matching the model's `EngineTables` (`F16` with `n_rot_v=0`, and Hadamard-rotated `Q8_0` via `q8_rot_for_model(m)`), groups nearby grid-aligned blocks across missing-cell gaps (`max_gap_cells=16`), deduplicates identical buffer copies, runs `recovery.verdicts`, and inserts `⟦MISSING ... cell(s) ...⟧` markers at gaps.
   2. **E1 (token-ID arrays, no header)**: Runs `scan_model_token_runs()` using both default chat-template anchors and the candidate GGUF's own control tokens / `[0, role]` pairs (`int32`, `int64`, strided structs), suppresses contained sub-runs, and decodes via the model's vocabulary (trimming out-of-vocab edge noise best-effort).
@@ -24,7 +22,7 @@ All existing scripts were left unmodified.
 # Run unit tests
 python3 -m unittest discover -s tests -t .
 
-# Run standalone against configured path (edit get_memory_dump_source() or pass --dump)
+# Run standalone (--dump and --model are required)
 python3 -m tokentrail.memkv --dump "work/memory_dumps" --model "work/mock_poc/models/mock_qwen3.gguf" --out "work/memory_out"
 ```
 
@@ -33,7 +31,7 @@ python3 -m tokentrail.memkv --dump "work/memory_dumps" --model "work/mock_poc/mo
 ## To-Do
 
 ### 1. Testing Against Real RAM Captures
-- [ ] Point `get_memory_dump_source()` (or `--dump`) at actual CPU-inference RAM captures (e.g. Ollama / `llama-server` dumps) alongside the matching `.gguf` (`--model`).
+- [ ] Point `--dump` at actual CPU-inference RAM captures (e.g. Ollama / `llama-server` dumps) alongside the matching `.gguf` (`--model`).
 - [ ] Verify whether real `llama-server` / Ollama builds in the dumps use non-transposed `F16` (`--fa on`), Hadamard-rotated `Q8_0`, or transposed `F16` (`--fa off`).
 
 ### 2. Wire Into the Main `tokentrail` App (requires edits to existing scripts)
