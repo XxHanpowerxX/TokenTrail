@@ -6,6 +6,7 @@ are a prefix of another's belongs to the same conversation.
 """
 
 import datetime as _dt
+import hashlib
 import html
 import os
 import re
@@ -133,8 +134,20 @@ def build(case: Case, search: dict | None = None) -> dict:
             if it.get(k) is not None:
                 timeline.append((it[k], it["id"], it["source"], what))
     timeline.sort()
+    actions = case.actions()
+    bad_manifests = []  # ingests whose manifest is gone or differs from the hash logged when it was written
+    for a in actions:
+        if a["action"] == "ingest":
+            label = a["details"]["ingest"]
+            p = case.root / "ingest" / label / "manifest.json"
+            if not p.exists():
+                bad_manifests.append(f"{label}: manifest missing, so its evidence is not in this report")
+            elif hashlib.sha256(p.read_bytes()).hexdigest() != a["details"]["manifest_sha256"]:
+                bad_manifests.append(f"{label}: manifest changed after ingest")
     return {"case": case.meta(), "generated_utc": utc_now(), "log_intact": intact, "log_broken_at": broken,
-            "actions": case.actions(), "ingests": case.manifests(), "items": items,
+            "log_entries": len(actions), "log_last_sha256": case._last_line_sha(),
+            "bad_manifests": bad_manifests,
+            "actions": actions, "ingests": case.manifests(), "items": items,
             "recovered": recovered, "conversations": convs, "timeline": timeline, "search": search}
 
 
@@ -405,8 +418,16 @@ def render(rep: dict) -> str:
 
     badges = (badge(unchanged, "The evidence was not changed between acquisition and analysis.",
                     "A hash check failed: some evidence changed after it was acquired.")
-              + badge(rep["log_intact"], "The examiner's activity log has not been edited.",
-                      f"The activity log was edited (entry {rep['log_broken_at']} does not match).")
+              + badge(rep["log_intact"],
+                      f"The activity log's hash chain is unbroken ({rep['log_entries']} entries). Its last entry's "
+                      f"SHA-256 is <code>{rep['log_last_sha256']}</code>: compare it with an earlier copy to "
+                      "catch entries removed from the end.",
+                      "The activity log is missing, so the case cannot be checked." if rep["log_broken_at"] is None
+                      else f"The activity log was edited (entry {rep['log_broken_at']} does not match).")
+              + badge(not rep["bad_manifests"],
+                      "Every ingest's manifest matches the hash logged when it was written.",
+                      "Evidence records do not match the activity log: "
+                      + "; ".join(e(x) for x in rep["bad_manifests"]) + ".")
               + (badge(not flagged, f"E1 and E2 agree word for word ({len(checked)} session(s) with both).",
                        f"E1 and E2 disagree in {len(flagged)} session(s).") if checked else ""))
 
