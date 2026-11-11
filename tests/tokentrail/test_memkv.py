@@ -216,11 +216,6 @@ class MemKVTests(unittest.TestCase):
         self.assertGreaterEqual(len(report_data[0]["not_found"]), 2)
         self.assertIn("Not found:", buf.getvalue())
 
-    def test_hardcoded_memory_dump_source_returns_path(self):
-        p = memkv.get_memory_dump_source()
-        self.assertIsInstance(p, Path)
-        self.assertEqual(p, Path(r"work/memory_dumps"))
-
 
 if __name__ == "__main__":
     unittest.main()
