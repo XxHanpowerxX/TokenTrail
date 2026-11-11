@@ -96,12 +96,17 @@ class SlotExtraction:
 # --------------------------------------------------------------------------- #
 # Integrity                                                                    #
 # --------------------------------------------------------------------------- #
-def sha256_file(path: str | Path, chunk: int = 1 << 20) -> str:
-    """SHA-256 of the file as-is. Compute on ingest for chain of custody."""
-    h = hashlib.sha256()
+def sha256_file(path: str | Path, limit: int | None = None) -> str:
+    """Return the SHA-256 of a file, or of its first `limit` bytes (the tool's one file hash)."""
+    h, left = hashlib.sha256(), limit
     with open(path, "rb") as f:
-        for block in iter(lambda: f.read(chunk), b""):
+        while left is None or left > 0:
+            block = f.read(1 << 24 if left is None else min(1 << 24, left))
+            if not block:
+                break
             h.update(block)
+            if left is not None:
+                left -= len(block)
     return h.hexdigest()
 
 

@@ -214,19 +214,21 @@ def acquire_file(path: Path, item_id: str, skip_db: bool = False) -> Optional[Ev
         return None   # --no-db: do not read/hash SQLite databases (privacy on real machines)
 
     st = path.stat()
-    item = EvidenceItem(
-        id=item_id, kind=kind, discovered_via="filesystem", source=str(path),
-        size=st.st_size, sha256=tt.sha256_file(path), **_stat_times(st),
-    )
-
+    ex, notes = None, []
     if kind in ("llama_slot", "llama_session"):
         try:
-            ex = tt.parse_slot_file(path)
-            item.extraction = ex.summary()
-            item.extraction["tokens"] = ex.tokens        # keep the ids in the manifest
-            item.notes += ex.notes
+            ex = tt.parse_slot_file(path)  # hashes the file too: no second read
         except tt.SlotFormatError as e:
-            item.notes.append(f"header matched but parse failed: {e}")
+            notes.append(f"header matched but parse failed: {e}")
+    item = EvidenceItem(
+        id=item_id, kind=kind, discovered_via="filesystem", source=str(path),
+        size=st.st_size, sha256=ex.sha256 if ex else tt.sha256_file(path), notes=notes,
+        **_stat_times(st),
+    )
+    if ex:
+        item.extraction = ex.summary()
+        item.extraction["tokens"] = ex.tokens        # keep the ids in the manifest
+        item.notes += ex.notes
     return item
 
 
@@ -743,8 +745,8 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
         # artifact (i.e. treat it as an image/container).
         head = _read_head(path)
         kind = classify_head(head)
-        manifest["input_sha256"] = tt.sha256_file(path)
         if force_image or mem_scan or kind == "unknown":
+            manifest["input_sha256"] = tt.sha256_file(path)
             manifest["mode"] = "image-carve+memory-scan" if mem_scan else "image-carve"
             items = acquire_image(path, out, carve_full, skip_db=skip_db)
             if mem_scan:
@@ -753,6 +755,7 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
             manifest["mode"] = "single-file"
             it = acquire_file(path, "fs-00000", skip_db=skip_db)
             items = [it] if it else []
+            manifest["input_sha256"] = it.sha256 if it and it.sha256 else tt.sha256_file(path)
             if out:
                 collect_items(items, out, collect_kinds)
 
