@@ -108,7 +108,8 @@ def _nearest(
     n, k = len(q), min(shortlist, len(table.rows) - 1)
     rows, dist = np.empty((n, k), np.int64), np.empty((n, k), np.float64)
     q = q.astype(np.float64)
-    workers = os.cpu_count() or 1
+    # at most TT_THREADS worker threads (default 8), so E2 does not take every core
+    workers = min(os.cpu_count() or 1, int(os.environ.get("TT_THREADS", 8)))
     with ThreadPoolExecutor(workers) as pool:
         for a in range(0, n, batch):
             x = q[a : a + batch]
