@@ -292,7 +292,7 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
             if method in ("both", "e1"):
                 res["e1"] = run_e1(m, path)
             if method in ("both", "e2"):
-                res["e2"] = run_e2(m, sha, path, cache)
+                res["e2"] = run_e2(m, sha, path, cache, fp["label"] == "exact_file")
             e1, e2 = res.get("e1", {}), res.get("e2", {})
             if e1.get("status") == "ok" and e2.get("status") == "ok":
                 res["comparison"] = compare(m, e2.pop("_verdicts"), e1["ids"])
@@ -361,7 +361,7 @@ def run_e1(m, path: Path) -> dict:
         return {"status": "failed", "error": f"{type(e).__name__}: {e}"}
 
 
-def run_e2(m, sha: str, path: Path, cache: str | None) -> dict:
+def run_e2(m, sha: str, path: Path, cache: str | None, exact: bool = True) -> dict:
     """E2: layer-0 KV only; V rows matched to the model's table, K rows recomputed as a check."""
     from e1_transcript import render, transcript
     from recovery.engine_table import load
@@ -380,33 +380,32 @@ def run_e2(m, sha: str, path: Path, cache: str | None) -> dict:
         return dict(rep, status="ok", verdicts=verdicts, turns=turns, text=render(turns), _verdicts=r,
                     read_bytes=st["read_bytes"], file_size=st["file_size"],
                     cells_total=st["cells_total"], cells_read=st["cells_read"],
-                    truncated=st["truncated"], k_check=k_check(m, r, st["streams"][0]))
+                    truncated=st["truncated"], k_check=k_check(m, r, st, exact))
     except Exception as e:
         return {"status": "failed", "error": f"{type(e).__name__}: {e}"}
 
 
-def k_check(m, r, stream: dict) -> dict:
-    """Recompute layer-0 K for each confident cell's token and compare it with the stored K row."""
-    import numpy as np
-    from recovery.engine_table import to_cache
-    from recovery.fingerprint import rel_gap, simulate_kv
-    from recovery.verdicts import NOISE_REL
+def k_check(m, r, st: dict, exact: bool) -> dict:
+    """Recompute layer-0 K and V for each confident cell's token and compare them with the cache.
 
-    if 0 not in stream["K"]:
+    Uses recovery/keycheck.py; its cutoffs hold only for the exact file that made the slot.
+    """
+    import numpy as np
+    from recovery.keycheck import key_check
+
+    if not exact:
+        return {"status": "not possible", "reason": "the model file is not the exact file that made the slot"}
+    if 0 not in st["streams"][0]["K"]:
         return {"status": "not possible", "reason": "layer-0 K rows are not in the file"}
     try:
-        order = np.argsort(stream["pos"], kind="stable")  # r is in position order
-        k_rows = stream["K"][0][order]
-        sel = np.flatnonzero(r.ids >= 0)
-        if not len(sel):
-            return {"status": "not possible", "reason": "no confident cell"}
-        _, k = simulate_kv(m, r.ids[sel], r.pos[sel])
-        gap = rel_gap(k_rows[sel], to_cache(k, stream["k_type"], stream["n_rot_k"]))
-        agree = int((gap <= NOISE_REL[stream["k_type"]]).sum())
-        return {"status": "done", "checked": int(len(sel)), "agree": agree,
-                "median_gap": float(np.median(gap))}
+        ids = np.full(int(r.pos.max()) + 1, -1)
+        ids[r.pos] = r.ids
+        n, bad = key_check(m, st, ids)
     except Exception as e:
         return {"status": "not possible", "reason": f"{type(e).__name__}: {e}"}
+    if not n:
+        return {"status": "not possible", "reason": "no confident cell"}
+    return {"status": "done", "checked": n, "agree": n - len(bad), "failed_pos": bad}
 
 
 def compare(m, r, ids: list[int]) -> dict:
