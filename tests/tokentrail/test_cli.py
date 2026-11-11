@@ -106,6 +106,17 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(slot["sha256"], extract.sha256_file(self.slot))
         self.assertEqual(slot["extraction"]["token_format"], "server_tokens_v1")
         self.assertEqual(slot["extraction"]["n_tokens"], len(CONV))
+        self.assertEqual(items["sqlite_db"]["collected_sha256"], items["sqlite_db"]["sha256"])
+
+    def test_a_copy_that_differs_from_its_hash_is_flagged(self):
+        def copy_after_a_write(src, dest):  # the app writes to the file before it is copied
+            Path(dest).write_bytes(Path(src).read_bytes() + b"new row")
+
+        with mock.patch("tokentrail.acquire.shutil.copy2", copy_after_a_write):
+            self.ingest(str(self.ev))
+        db = next(it for it in Case(self.case).items() if it["kind"] == "sqlite_db")
+        self.assertNotEqual(db["collected_sha256"], db["sha256"])
+        self.assertTrue(any("changed in between" in n for n in db["notes"]))
 
     def test_recover_e1_transcript_starts_with_system_and_report_is_written(self):
         self.ingest(str(self.ev))

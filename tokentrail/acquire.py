@@ -44,6 +44,7 @@ import mmap
 import os
 import shutil
 import struct
+import sys
 from collections import Counter
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -119,6 +120,7 @@ class EvidenceItem:
     ctime: Optional[float] = None
     carved_path: Optional[str] = None     # where we wrote the recovered bytes, if any
     collected_path: Optional[str] = None  # where we copied the source artifact, if any
+    collected_sha256: Optional[str] = None  # sha256 of that copy; differs if the source changed
     extraction: Optional[dict] = None     # slot token-history extraction summary
     notes: list[str] = field(default_factory=list)
 
@@ -640,6 +642,11 @@ def collect_items(items: list[EvidenceItem], out_dir: str | Path,
         try:
             shutil.copy2(src, dest)   # copy2 preserves timestamps
             it.collected_path = str(dest)
+            it.collected_sha256 = tt.sha256_file(dest)
+            if it.collected_sha256 != it.sha256:  # e.g. a running app wrote to its database
+                it.notes.append("copy does not match the hash taken when the file was found: "
+                                "the file changed in between")
+                print(f"WARNING: {src} changed between hashing and copying", file=sys.stderr)
         except Exception as e:
             it.notes.append(f"collect failed: {e}")
 
