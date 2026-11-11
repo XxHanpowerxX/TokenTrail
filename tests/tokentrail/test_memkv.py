@@ -61,11 +61,23 @@ def _write_q8_gguf(path: Path, *, head_dim: int = 64, seed: int = 11) -> None:
     w.add_tokenizer_model("gpt2")
     w.add_token_list(VOCAB)
     w.add_token_types(TYPES)
-    w.add_tensor("token_embd.weight", quantize(emb, GGMLQuantizationType.Q8_0), raw_dtype=GGMLQuantizationType.Q8_0)
+    w.add_tensor(
+        "token_embd.weight",
+        quantize(emb, GGMLQuantizationType.Q8_0),
+        raw_dtype=GGMLQuantizationType.Q8_0,
+    )
     w.add_tensor("blk.0.attn_norm.weight", np.ones((n_embd,), dtype=np.float32))
     w.add_tensor("blk.0.attn_k_norm.weight", np.ones((head_dim,), dtype=np.float32))
-    w.add_tensor("blk.0.attn_k.weight", quantize(wk, GGMLQuantizationType.Q8_0), raw_dtype=GGMLQuantizationType.Q8_0)
-    w.add_tensor("blk.0.attn_v.weight", quantize(wv, GGMLQuantizationType.Q8_0), raw_dtype=GGMLQuantizationType.Q8_0)
+    w.add_tensor(
+        "blk.0.attn_k.weight",
+        quantize(wk, GGMLQuantizationType.Q8_0),
+        raw_dtype=GGMLQuantizationType.Q8_0,
+    )
+    w.add_tensor(
+        "blk.0.attn_v.weight",
+        quantize(wv, GGMLQuantizationType.Q8_0),
+        raw_dtype=GGMLQuantizationType.Q8_0,
+    )
     w.write_header_to_file()
     w.write_kv_data_to_file()
     w.write_tensors_to_file()
@@ -92,9 +104,12 @@ class MemKVTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_f16_v_rows_only_recovers_session_with_e2(self):
-        f16_bytes = self.tables.for_cache("F16", 0).rows[
-            self.tables.for_cache("F16", 0).row_of[CONV]
-        ].astype(np.float16).tobytes()
+        f16_bytes = (
+            self.tables.for_cache("F16", 0)
+            .rows[self.tables.for_cache("F16", 0).row_of[CONV]]
+            .astype(np.float16)
+            .tobytes()
+        )
 
         rng = np.random.default_rng(3)
         noise_a = rng.integers(0, 256, 4096 + 37, dtype=np.uint8).tobytes()  # odd offset
@@ -143,7 +158,7 @@ class MemKVTests(unittest.TestCase):
 
         res = memkv.analyze_memory(dump, self.model_path, tables=self.tables)
         self.assertEqual(res["found"]["kv_v_sessions"], 1)  # two copies deduplicated into 1 session
-        self.assertEqual(res["found"]["kv_v_blocks"], 2)    # part1 + part2
+        self.assertEqual(res["found"]["kv_v_blocks"], 2)  # part1 + part2
         sess = res["e2_sessions"][0]
         self.assertEqual(sess["cache_type"], "Q8_0")
         self.assertEqual(len(sess["blocks"]), 2)
@@ -154,9 +169,12 @@ class MemKVTests(unittest.TestCase):
         self.assertIn("answer", sess["turns"][-1]["text"])
 
     def test_both_e1_token_array_and_e2_v_rows_cross_checked(self):
-        f16_bytes = self.tables.for_cache("F16", 0).rows[
-            self.tables.for_cache("F16", 0).row_of[CONV]
-        ].astype(np.float16).tobytes()
+        f16_bytes = (
+            self.tables.for_cache("F16", 0)
+            .rows[self.tables.for_cache("F16", 0).row_of[CONV]]
+            .astype(np.float16)
+            .tobytes()
+        )
         tok_bytes = struct.pack(f"<{len(CONV)}i", *CONV)
         chat_text = b"<|im_start|>user\nHello world secret<|im_end|>"
 
@@ -188,7 +206,9 @@ class MemKVTests(unittest.TestCase):
         out_dir = self.root / "out"
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = memkv.main(["--dump", str(dump), "--model", str(self.model_path), "--out", str(out_dir)])
+            rc = memkv.main(
+                ["--dump", str(dump), "--model", str(self.model_path), "--out", str(out_dir)]
+            )
         self.assertEqual(rc, 0)
         report_data = json.loads((out_dir / "memory_recovery.json").read_text(encoding="utf-8"))
         self.assertEqual(report_data[0]["found"]["kv_v_sessions"], 0)
