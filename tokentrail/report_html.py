@@ -262,8 +262,8 @@ def _session(r: dict, items: list[dict]) -> str:
             parts = [f"{v.get(k, 0)} {k}" for k in ("confident", "ambiguous", "duplicate")]
             kc = e2.get("k_check") or {}
             if kc.get("status") == "done":
-                k = (f"K check: {kc['agree']} of {kc['checked']} confident cells match the recomputed key "
-                     f"(median gap {kc['median_gap']:.2e})")
+                k = (f"K check: {kc['agree']} of {kc['checked']} confident cells match the key and value "
+                     "recomputed from the model file")
             else:
                 k = f"K check not possible: {e(kc.get('reason', ''))}"
             conf = f"{', '.join(parts)} cells ({e(e2.get('cache_type', ''))} cache)<br>{k}"
@@ -526,7 +526,7 @@ are combined; the session(s) each message was found in are shown on its right.</
 <h3>Transcript per session</h3>
 <p class="muted">Each session on its own, with each method's result and how sure it is. E1 is exact when it
 works. E2 marks every cell confident (one token), ambiguous (several possible) or duplicate (tokens with
-identical memory entries); the K check recomputes the key for each confident cell from the model file.</p>
+identical memory entries); the K check recomputes the key and value for each confident cell from the model file (exact file only).</p>
 {per_session or "<p>None yet.</p>"}
 
 <h2>Model check</h2>
