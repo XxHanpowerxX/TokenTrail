@@ -112,6 +112,6 @@ locally and fail the CI check. Changes reach `main` through pull requests.
   ```
 
 - `.github/workflows/release.yml` then runs the tests and publishes a GitHub release with `tokentrail-v0.1.0.zip` and its SHA-256.
-- The zip holds the tool only: `tokentrail/`, `recovery/` and `poc/src/` (which the tool imports), `scripts/carve_and_verify.py` (the carver it uses), `requirements.txt`, `docs/tool-instructions.md` and this README. Experiments, tests, PoC evidence and other repo tooling stay out.
+- The zip holds the tool only: `tokentrail/`, `recovery/` and `poc/src/` (which the tool imports), `requirements.txt`, `docs/tool-instructions.md` and this README. Experiments, tests, PoC evidence and other repo tooling stay out.
 - To use it: unzip, `pip install -r requirements.txt`, then `python -m tokentrail` (the menu; steps in `docs/tool-instructions.md`), or `python -m recovery <model.gguf | models dir> <slot.bin>` for one slot file.
 - A tag that is not on `main`, or failing tests, publishes nothing.

@@ -383,6 +383,21 @@ class E2(SlotCase):
         shown = sorted(r["shown"] for r in Case(self.case).recovered())
         self.assertEqual(shown, ["e1", "e2"])
 
+    def test_a_carved_slot_keeps_its_draft_section_and_passes_the_hash_check(self):
+        write_slot(self.ev / "a.slot", server_words(CONV), CONV, self.V)
+        draft = (
+            struct.pack("<IIQ", extract.SLOT_DRAFT_MAGIC, 1, 5) + b"draft" + struct.pack("<Q", 0)
+        )
+        a = (self.ev / "a.slot").read_bytes() + draft  # llama-server's speculative-decoding state
+        img = self.case.parent / "disk.img"
+        img.write_bytes(b"\x00" * 100 + a + b"\xff" * 50)
+        run("ingest", str(img), "--case", str(self.case))
+        (slot,) = [it for it in Case(self.case).items() if it["kind"] == "llama_slot"]
+        self.assertEqual((slot["size"], slot["exact_length"]), (len(a), True))
+        self.assertEqual((self.case / slot["carved_path"]).read_bytes(), a)
+        model = str(self.ev / "model.gguf")
+        self.assertEqual(run("recover", "--case", str(self.case), "--model", model)[0], 0)
+
 
 class ReportSections(SlotCase):
     """Model check, per-session confidence, keyword hits and the file-time timeline in the report."""

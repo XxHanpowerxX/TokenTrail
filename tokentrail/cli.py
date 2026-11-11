@@ -56,8 +56,10 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
         for key in ("carved_path", "collected_path"):
             if it[key]:
                 it[key] = os.path.relpath(it[key], case.root).replace(os.sep, "/")
-    if man["mode"].startswith("image-carve"):
-        _exact_lengths(case, man, src)
+    for it in man["items"]:
+        if it["kind"] == "llama_slot" and it["carved_path"]:
+            it["exact_length"] = it["extraction"]["slot_end"] is not None
+            it["carved_sha256"] = sha256_file(case.root / it["carved_path"])
     meta = case.meta()
     examiner = " ".join(x for x in (first_name.strip(), last_name.strip()) if x) or meta["examiner"]
     man.update(ingest=label, case_id=meta["case_id"], examiner=examiner, tool_version=VERSION,
@@ -78,60 +80,6 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
                   for it in man["items"]],
     })
     return man
-
-
-def _carver():
-    """scripts/carve_and_verify.py (exact slot lengths), importable from the repo and the .exe."""
-    scripts = str(HOME / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    import carve_and_verify
-
-    return carve_and_verify
-
-
-def _exact_lengths(case: Case, man: dict, src: Path) -> None:
-    """Cut each carved ggsq slot at its exact end, found by walking its layout (header, tokens[],
-    cells, every layer's K and V). A slot whose KV cache is cut or overwritten keeps the region up to
-    the next signature, so E2 can still use its complete layer-0 rows. Signature hits inside an
-    already carved slot are dropped."""
-    import mmap
-
-    carver = _carver()
-    slots = sorted((it for it in man["items"] if it["kind"] == "llama_slot" and it["carved_path"]),
-                   key=lambda it: it["offset"])
-    covered_until, drop = -1, set()
-    with open(src, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
-        for it in slots:
-            if it["offset"] < covered_until:
-                drop.add(it["id"])
-                continue
-            info = carver.measure_ggsq_slot(mm, it["offset"])
-            if info is None:
-                it["notes"].append("slot structure not valid (version, sizes); kept to the next signature")
-                continue
-            path = case.root / it["carved_path"]
-            it["kv_intact"] = info["kv_intact"]
-            if info["kv_intact"]:
-                os.truncate(path, info["size"])
-                it["size"], it["exact_length"] = info["size"], True
-                covered_until = info["end_offset"]
-            else:
-                it["exact_length"] = False
-                it["notes"].append(f"KV cache cut or overwritten ({info['truncation_reason']}); "
-                                   "kept to the next signature for E2")
-            it["carved_sha256"] = sha256_file(path)
-    if drop:
-        for it in slots:
-            if it["id"] in drop:  # our own carved copy, not evidence
-                (case.root / it["carved_path"]).unlink(missing_ok=True)
-        man["items"] = [it for it in man["items"] if it["id"] not in drop]
-        man["dropped_inside_slots"] = sorted(drop)
-        man["item_count"] = len(man["items"])
-        counts = {}
-        for it in man["items"]:
-            counts[it["kind"]] = counts.get(it["kind"], 0) + 1
-        man["counts_by_kind"] = counts
 
 
 def cmd_ingest(a) -> int:
