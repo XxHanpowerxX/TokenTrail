@@ -129,7 +129,7 @@ class Pipeline(unittest.TestCase):
             "Case <b>case</b>",
             "Fully reconstructed conversations",
             "Hi there",
-            "has not been edited",
+            "hash chain is unbroken",
             "not changed between acquisition",
         ):
             self.assertIn(s, page)
@@ -168,6 +168,19 @@ class Pipeline(unittest.TestCase):
         lines[1] = lines[1].replace('"ingest"', '"ingestX"', 1)
         log.write_text("\n".join(lines) + "\n", encoding="utf-8")
         self.assertEqual(Case(self.case).verify_log(), (False, 3))
+
+    def test_a_missing_manifest_or_log_is_flagged_not_skipped_or_a_crash(self):
+        self.ingest(str(self.ev))
+        (self.case / "ingest" / "I01" / "manifest.json").unlink()
+        self.assertEqual(run("report", "--case", str(self.case))[0], 0)
+        self.assertIn(
+            "I01: manifest missing", (self.case / "case.html").read_text(encoding="utf-8")
+        )
+        (self.case / "actions.jsonl").unlink()
+        self.assertEqual(run("report", "--case", str(self.case))[0], 0)
+        self.assertIn(
+            "activity log is missing", (self.case / "case.html").read_text(encoding="utf-8")
+        )
 
     def test_ingest_without_case_opens_the_next_numbered_case(self):
         cases = self.case.parent / "cases"

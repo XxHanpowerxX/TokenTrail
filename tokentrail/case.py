@@ -98,7 +98,9 @@ class Case:
         return [json.loads(x) for x in self.log_path.read_text(encoding="utf-8").splitlines() if x]
 
     def verify_log(self) -> tuple[bool, int | None]:
-        """Return (intact, first broken line number) for the hash chain."""
+        """Return (intact, first broken line number) for the hash chain; (False, None) if missing."""
+        if not self.log_path.exists():
+            return False, None
         prev = GENESIS
         for n, line in enumerate(self.log_path.read_bytes().splitlines(), 1):
             if json.loads(line).get("prev_sha256") != prev:
