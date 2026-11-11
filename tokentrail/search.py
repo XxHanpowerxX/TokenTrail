@@ -51,7 +51,8 @@ def evidence_files(case: Case) -> list[str]:
     out = []
     for m in case.manifests():
         if m["mode"] == "directory-triage":
-            paths = [it["source"] for it in m["items"] if it["discovered_via"] == "filesystem"]
+            paths = [it["source"] for it in m["items"]  # model files hold weights, not chats
+                     if it["discovered_via"] == "filesystem" and it["kind"] != "gguf_model"]
         else:
             paths = [m["input"]]
         out += [p for p in paths if p not in out]
