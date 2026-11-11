@@ -1,0 +1,20 @@
+{
+ "engine": "ollama",
+ "model": "hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M",
+ "config": "ollama_vm_q8b_think_off",
+ "thinking": "off",
+ "ctx": 4096,
+ "max_tokens": 300,
+ "created_utc": "2026-11-11T10:25:11.853579+00:00",
+ "host": {
+  "platform": "Windows-11-10.0.26300-SP0"
+ },
+ "runner": null,
+ "dump": null,
+ "ground_truth": {
+  "c1_insider.json": "04bd4c8f03405f8aaadd8165a32d99e417539c375767088df59ee67c71552075",
+  "c2_medical.json": "efbd29dfacd342ad1ebc067f9bd980c4dc6454b892d4f0e3d1d5afe3c6cca32f",
+  "c3_finance.json": "12773eb6141103799acab399e80af8180f4b9219d70f32df89edb2329b1a9880",
+  "c4_multilingual.json": "73d751e425b81600361a12588e928707ec4d4035a56f5ef3db415f49cf5a733d"
+ }
+}

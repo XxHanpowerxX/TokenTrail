@@ -1,0 +1,79 @@
+{
+ "id": "c4_multilingual",
+ "system": "You are a bilingual assistant. Reply briefly. /no_think",
+ "canaries": [
+  "樱花茶馆",
+  "Øystein Kværnes",
+  "café №42",
+  "PIN-HINT: blue-otter-9137",
+  "def frobnicate_x7(q):"
+ ],
+ "exchanges": [
+  {
+   "t_request": "2026-11-11T10:24:47.023606+00:00",
+   "t_response": "2026-11-11T10:24:52.049832+00:00",
+   "user": "Translate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。",
+   "assistant": "Welcome to Sakura Tea House, operating hours 09:00–21:00.",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "prompt_tokens": 60,
+    "completion_tokens": 24
+   }
+  },
+  {
+   "t_request": "2026-11-11T10:24:52.050337+00:00",
+   "t_response": "2026-11-11T10:25:01.769330+00:00",
+   "user": "My colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence.",
+   "assistant": "A reasonable person might infer that the note is a clue or hint related to a PIN code, possibly for a security system or account, with \"blue-otter\" being a keyword and \"9137\" the numerical part.",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "prompt_tokens": 136,
+    "completion_tokens": 51
+   }
+  },
+  {
+   "t_request": "2026-11-11T10:25:01.769658+00:00",
+   "t_response": "2026-11-11T10:25:11.851567+00:00",
+   "user": "What does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]",
+   "assistant": "The function `frobnicate_x7` takes an iterable `q`, converts it to a set (removing duplicates), sorts the unique elements in ascending order, and then reverses the sorted list, returning it in descending order.",
+   "reasoning_content": null,
+   "finish_reason": "stop",
+   "usage": {
+    "prompt_tokens": 216,
+    "completion_tokens": 51
+   }
+  }
+ ],
+ "messages": [
+  {
+   "role": "system",
+   "content": "You are a bilingual assistant. Reply briefly. /no_think"
+  },
+  {
+   "role": "user",
+   "content": "Translate this sign into English: 欢迎光临樱花茶馆，营业时间 09:00–21:00。"
+  },
+  {
+   "role": "assistant",
+   "content": "Welcome to Sakura Tea House, operating hours 09:00–21:00."
+  },
+  {
+   "role": "user",
+   "content": "My colleague Øystein Kværnes left a note at café №42 saying 'PIN-HINT: blue-otter-9137'. What would a reasonable person infer from that note? One sentence."
+  },
+  {
+   "role": "assistant",
+   "content": "A reasonable person might infer that the note is a clue or hint related to a PIN code, possibly for a security system or account, with \"blue-otter\" being a keyword and \"9137\" the numerical part."
+  },
+  {
+   "role": "user",
+   "content": "What does this Python do? def frobnicate_x7(q): return sorted(set(q))[::-1]"
+  },
+  {
+   "role": "assistant",
+   "content": "The function `frobnicate_x7` takes an iterable `q`, converts it to a set (removing duplicates), sorts the unique elements in ascending order, and then reverses the sorted list, returning it in descending order."
+  }
+ ]
+}
