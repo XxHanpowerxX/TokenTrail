@@ -250,10 +250,11 @@ case\Clearwater\
 
 Item ids are `<ingest>-fs-NNNNN` (a file found in a folder or the session file itself) or
 `<ingest>-carve-NNNNN` (carved from an image at the byte offset recorded in the manifest). For a whole
-file the item's SHA-256 covers the file; for a carved session it covers the header and token block, and
-`carved_sha256` covers the carved copy. Carving walks each slot's layout (`scripts/carve_and_verify.py`)
-to cut it at its exact end (`exact_length: true`); a slot whose KV cache is cut or overwritten keeps the
-bytes up to the next signature so E2 can use its complete cells.
+file the item's SHA-256 covers the file. For a carved slot, carving walks its layout
+(`tokentrail/extract.py`: header, `tokens[]`, the KV cache and any extra sections llama-server adds) to
+cut it at its exact end (`exact_length: true`), and the SHA-256 covers the whole slot. A slot whose KV
+cache is cut or overwritten keeps the bytes up to the next signature so E2 can use its complete cells;
+its SHA-256 covers the header and token block. `carved_sha256` covers the carved copy.
 
 ## 5. Good practice
 

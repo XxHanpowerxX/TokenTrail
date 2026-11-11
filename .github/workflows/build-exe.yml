@@ -2,7 +2,7 @@ name: Build tokentrail.exe
 
 on:
   push:
-    paths: ["tokentrail/**", "recovery/**", "poc/src/**", "scripts/carve_and_verify.py", "tests/**", "requirements.txt", "tokentrail.spec", "build_exe.py", "requirements-tool.txt", ".github/workflows/build-exe.yml"]
+    paths: ["tokentrail/**", "recovery/**", "poc/src/**", "tests/**", "requirements.txt", "tokentrail.spec", "build_exe.py", "requirements-tool.txt", ".github/workflows/build-exe.yml"]
   workflow_dispatch:
 
 permissions:
