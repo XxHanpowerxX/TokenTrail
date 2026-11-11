@@ -25,12 +25,10 @@ walked to find exactly where the slot ends; the tensor contents are not decoded
 IMPORTANT (forensics): the magic/version numbers above are the documented
 constants, but builds drift. Do NOT trust them blindly - run
 `differential_locate_tokens()` on two slot files that differ by one appended
-token to confirm the count-field offset and token stride for YOUR build, and
-always `validate_extraction()` by decoding and checking the result is text.
+token to confirm the count-field offset and token stride for YOUR build.
 
-Parsing the token history needs only the standard library. Decoding tokens -> text needs the model's tokenizer
-(llama-cpp-python, imported lazily) - which a forensic examiner has, since the
-co-located .gguf is what establishes provenance.
+Parsing the token history needs only the standard library. Turning the ids into text is done
+by the tool's recover step (poc/src/e1_transcript.py, with the model's vocabulary).
 """
 
 from __future__ import annotations
@@ -83,7 +81,6 @@ class SlotExtraction:
     kv_blob_offset: int         # byte offset where the KV/state blob begins
     kv_blob_size: int           # size of the KV/state blob in bytes
     tokens: list[int] = field(default_factory=list)
-    validated: bool = False
     token_format: str = ""           # "plain" or "server_tokens_v1"
     slot_end: Optional[int] = None   # exact end offset of the slot structure, when parsed
     kv_info: dict = field(default_factory=dict)   # KV structure walked to find slot_end
@@ -490,93 +487,7 @@ def differential_locate_tokens(path_a: str | Path, path_b: str | Path) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Decode + role segmentation (needs the model's tokenizer)                     #
-# --------------------------------------------------------------------------- #
-def _load_vocab(model_path: str | Path):
-    """Load only the tokenizer/vocab from a .gguf (cheap). Requires llama-cpp-python."""
-    try:
-        from llama_cpp import Llama
-    except ImportError as e:
-        raise RuntimeError(
-            "decoding needs llama-cpp-python: pip install llama-cpp-python"
-        ) from e
-    return Llama(model_path=str(model_path), vocab_only=True, verbose=False)
-
-
-def decode_tokens(tokens: list[int], model_path: str | Path) -> str:
-    """Exact detokenisation of the token ids with the model's own tokenizer."""
-    llm = _load_vocab(model_path)
-    return llm.detokenize(tokens).decode("utf-8", errors="replace")
-
-
-def segment_transcript(tokens: list[int], model_path: str | Path) -> list[dict]:
-    """
-    Produce a role-attributed transcript by splitting the token stream on the
-    model's SPECIAL tokens (the chat-template role markers). Each piece is
-    detokenised exactly. Role labelling is left generic: the marker piece text
-    (e.g. '<|im_start|>user') is attached so the caller can map it per template.
-    """
-    llm = _load_vocab(model_path)
-    n_vocab = llm.n_vocab()
-
-    def is_special(tid: int) -> bool:
-        # llama.cpp flags control/special tokens; fall back to piece heuristic.
-        try:
-            # token type 3 == CONTROL in llama.cpp vocab
-            return llm.token_get_attr(tid) != 0 or llm.token_get_text(tid).startswith(b"<|")
-        except Exception:
-            try:
-                return llm.detokenize([tid]).startswith(b"<|")
-            except Exception:
-                return False
-
-    segments: list[dict] = []
-    cur_marker: Optional[str] = None
-    cur: list[int] = []
-
-    def flush():
-        if cur or cur_marker is not None:
-            segments.append({
-                "marker": cur_marker,
-                "text": llm.detokenize(cur).decode("utf-8", errors="replace") if cur else "",
-                "n_tokens": len(cur),
-            })
-
-    for tid in tokens:
-        if is_special(tid):
-            flush()
-            cur = []
-            try:
-                cur_marker = llm.detokenize([tid]).decode("utf-8", errors="replace")
-            except Exception:
-                cur_marker = f"<special:{tid}>"
-        else:
-            cur.append(tid)
-    flush()
-    return segments
-
-
-def validate_extraction(extraction: SlotExtraction, model_path: str | Path) -> SlotExtraction:
-    """
-    Confirm the extraction really is a conversation: decode and require that a
-    reasonable fraction of the result is printable. Sets .validated and notes.
-    """
-    try:
-        text = decode_tokens(extraction.tokens, model_path)
-    except Exception as e:
-        extraction.notes.append(f"decode failed: {e}")
-        return extraction
-    if not text:
-        extraction.notes.append("decoded to empty string")
-        return extraction
-    printable = sum(ch.isprintable() or ch in "\n\t" for ch in text) / len(text)
-    extraction.validated = printable > 0.90
-    extraction.notes.append(f"decoded {len(text)} chars, {printable:.0%} printable")
-    return extraction
-
-
-# --------------------------------------------------------------------------- #
-# Self-test: synthetic round-trip proves the PARSER logic (not the real build) #
+# Synthetic slots (used by tests/tokentrail and the CI smoke test)           #
 # --------------------------------------------------------------------------- #
 def _build_synthetic(path: Path, magic: int, version: int,
                      tokens: list[int], kv_blob: bytes = b"\xAB" * 64) -> None:
@@ -612,88 +523,20 @@ def _build_kv_section(n_cells: int, n_layer: int = 2, row: int = 8,
     return out
 
 
-def _selftest() -> int:
-    import tempfile
-    toks = [1, 15043, 29892, 920, 526, 366, 29973, 2]   # arbitrary ids
-    with tempfile.TemporaryDirectory() as d:
-        a = Path(d) / "a.bin"
-        b = Path(d) / "b.bin"
-        _build_synthetic(a, MAGIC_GGSQ, 2, toks)
-        _build_synthetic(b, MAGIC_GGSQ, 2, toks + [31854, 99])   # continuation
-
-        # classic layout
-        ex = parse_slot_file(a)
-        assert ex.magic == MAGIC_GGSQ and ex.n_tokens == len(toks), ex.summary()
-        assert ex.tokens == toks, ex.tokens
-        assert ex.tokens_offset == 12, ex.tokens_offset
-        assert ex.kv_blob_offset == 12 + len(toks) * 4 and ex.kv_blob_size == 64
-
-        # extended (build-11889-style) layout
-        e = Path(d) / "ext.bin"
-        _build_synthetic_ext(e, 4, toks)
-        exe = parse_slot_file(e)
-        assert exe.n_tokens == len(toks), exe.summary()
-        assert exe.tokens == toks, exe.tokens
-        assert exe.tokens_offset == 24, exe.tokens_offset          # tokens after 3 extra fields
-        assert exe.kv_blob_offset == 24 + len(toks) * 4 + 4, exe.kv_blob_offset   # + media_count
-        assert exe.kv_blob_size == 64, exe.kv_blob_size
-
-        # differential (now layout-aware, prefix-based)
-        diff = differential_locate_tokens(a, b)
-        assert diff["token_prefix_confirmed"] is True, diff
-        assert diff["layout_confirmed"] is True, diff
-
-        # carving still finds + parses an embedded slot (classic and extended)
-        for payload_path in (a, e):
-            payload = payload_path.read_bytes()
-            blob = b"\x11" * 7 + payload + b"\x22" * 5
-            plausible = [h for h in find_state_headers(blob) if h["plausible"]]
-            assert plausible and plausible[0]["offset"] == 7, plausible
-            carved = parse_slot_buffer(blob, 7, region_end=7 + len(payload))
-            assert carved.tokens == toks, (payload_path.name, carved.tokens)
-
-        # exact slot end: real KV structure + draft appendix, standalone and carved
-        draft = struct.pack("<II", SLOT_DRAFT_MAGIC, 1) + struct.pack("<Q", 5) + b"draft" \
-                + struct.pack("<Q", 0)
-        for ext in (False, True):
-            k = Path(d) / f"kv{int(ext)}.bin"
-            _build_synthetic_ext(k, 4, toks, kv_blob=_build_kv_section(len(toks), cell_ext=ext) + draft)
-            exk = parse_slot_file(k)
-            assert exk.slot_end == k.stat().st_size, (exk.slot_end, exk.notes)
-            assert exk.kv_info["cell_count"] == len(toks) and exk.kv_info["cell_ext"] == ext
-            assert exk.kv_info["appendices"][0]["kind"] == "draft_state", exk.kv_info
-            payload = k.read_bytes()
-            blob = b"\x11" * 7 + payload + b"GGUF" + b"\x22" * 99   # junk after the slot
-            carved = parse_slot_buffer(blob, 7)
-            assert carved.slot_end == 7 + len(payload), (carved.slot_end, carved.notes)
-
-        # a structure that doesn't parse falls back to region bounding, no crash
-        assert exe.slot_end is None and any("not recognised" in n for n in exe.notes)
-
-    print("SELFTEST OK: classic + extended layout parse, token extraction, "
-          "KV-blob location, exact slot end, differential, and carving all pass.")
-    return 0
-
-
 # --------------------------------------------------------------------------- #
 # CLI                                                                          #
 # --------------------------------------------------------------------------- #
 def main() -> int:
     ap = argparse.ArgumentParser(description="TokenTrail llama.cpp slot/session extractor")
     ap.add_argument("slotfile", nargs="?", help="path to a slot/session state file")
-    ap.add_argument("--model", help="path to the matching .gguf (enables decode)")
-    ap.add_argument("--transcript", action="store_true", help="print role-segmented transcript")
     ap.add_argument("--json", metavar="OUT", help="write extraction metadata as JSON")
     ap.add_argument("--loose", action="store_true", help="parse even on unknown magic")
-    ap.add_argument("--selftest", action="store_true", help="run the synthetic round-trip test")
     ap.add_argument("--diff", nargs=2, metavar=("A", "B"),
                     help="differential-locate the token layout between two slot files")
     ap.add_argument("--tokens-json", action="store_true",
                     help="print ONLY the extracted token-id array as JSON (for piping to a detokenizer)")
     args = ap.parse_args()
 
-    if args.selftest:
-        return _selftest()
     if args.tokens_json:
         if not args.slotfile:
             ap.error("--tokens-json needs a slotfile")
@@ -712,19 +555,10 @@ def main() -> int:
               "\n>>> NOT confirmed — inspect the differential output above <<<")
         return 0 if ok else 2
     if not args.slotfile:
-        ap.error("slotfile is required (or use --selftest / --diff)")
+        ap.error("slotfile is required (or use --diff)")
 
     ex = parse_slot_file(args.slotfile, strict_magic=not args.loose)
-    if args.model:
-        validate_extraction(ex, args.model)
-
     print(json.dumps(ex.summary(), indent=2))
-
-    if args.model and args.transcript:
-        print("\n--- TRANSCRIPT (role markers shown verbatim) ---")
-        for seg in segment_transcript(ex.tokens, args.model):
-            label = seg["marker"] or "(preamble)"
-            print(f"\n[{label}]\n{seg['text']}")
 
     if args.json:
         payload = ex.summary()
