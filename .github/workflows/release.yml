@@ -28,7 +28,8 @@ jobs:
         run: |
           name="tokentrail-$GITHUB_REF_NAME"
           git archive --format=zip --prefix="$name/" -o "$name.zip" "$GITHUB_SHA" \
-            README.md requirements.txt recovery poc/src poc/requirements.txt
+            README.md requirements.txt tokentrail recovery poc/src poc/requirements.txt \
+            scripts/carve_and_verify.py docs/tool-instructions.md
           sha256sum "$name.zip" > "$name.zip.sha256"
 
       - name: Publish
