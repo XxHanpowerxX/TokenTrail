@@ -10,6 +10,7 @@ import glob
 import hashlib
 import json
 import random
+import shutil
 import struct
 import sys
 from pathlib import Path
@@ -177,11 +178,24 @@ def build_fake_disk(
     add_sector_aligned_noise(buf, rng, min_kb, max_kb, decoys)
     img_path.write_bytes(buf)
 
+    model_files: list[str] = []
+    models_dir = source_dir / "models"
+    if models_dir.is_dir():
+        for mp in sorted(models_dir.glob("*.gguf")):
+            # Copy lightweight mock GGUFs alongside fake_disk.img; keep multi-GB real models in place
+            if mp.stat().st_size <= 50 * 1024 * 1024:
+                dest = out_dir / mp.name
+                shutil.copy2(mp, dest)
+                model_files.append(str(dest))
+            else:
+                model_files.append(str(mp))
+
     manifest = {
         "image_path": str(img_path),
         "image_size": len(buf),
         "image_sha256": sha256_bytes(buf),
         "slot_source_dir": str(source_dir),
+        "model_files": model_files,
         "seed": seed,
         "total_placements": len(placements),
         "intact_count": sum(1 for x in placements if x.get("kv_intact", True)),
@@ -209,6 +223,12 @@ def main() -> int:
           f"({man['intact_count']} full, {man['deleted_cases_count']} deleted cases)")
     print(f"Planted decoy headers   : {len(man['decoys'])}")
     print(f"Placement list written  : {args.out_dir / MANIFEST_FILENAME}")
+    if man["model_files"]:
+        print(f"Model GGUF available    : {man['model_files'][0]}")
+        print("\nNext (TokenTrail):")
+        print(f"  python3 -m tokentrail ingest \"{man['image_path']}\" --case mock_test")
+        print(f"  python3 -m tokentrail recover --case mock_test --model \"{man['model_files'][0]}\"")
+        print("  python3 -m tokentrail report --case mock_test")
     return 0
 
 
