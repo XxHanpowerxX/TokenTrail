@@ -1,7 +1,7 @@
 """Keyword search over a case: the recovered transcripts and, optionally, the raw evidence bytes.
 
 Transcripts: every message of every recovered session, E1's and E2's text separately, case-insensitive.
-Raw evidence: each acquired file (and each file found in an ingested folder) is read in chunks, read-only,
+Raw evidence: each acquired file (session file or image) is read in chunks, read-only,
 for the keyword as UTF-8 and UTF-16LE (ASCII letters case-insensitive), as strings(1) would find it.
 Run when a report is generated with keywords; the result is saved to <case>/search.json and shown in
 that report's Keyword hits section.
@@ -47,15 +47,12 @@ def search_transcripts(case: Case, keywords: list[str]) -> list[dict]:
 
 
 def evidence_files(case: Case) -> list[str]:
-    """The acquired evidence: each file input, and each file found in an ingested folder."""
+    """The acquired evidence files, without model files (weights, not chats)."""
     out = []
     for m in case.manifests():
-        if m["mode"] == "directory-triage":
-            paths = [it["source"] for it in m["items"]  # model files hold weights, not chats
-                     if it["discovered_via"] == "filesystem" and it["kind"] != "gguf_model"]
-        else:
-            paths = [m["input"]]
-        out += [p for p in paths if p not in out]
+        model = m["mode"] == "single-file" and [it["kind"] for it in m["items"]] == ["gguf_model"]
+        if not model and m["input"] not in out:
+            out.append(m["input"])
     return out
 
 

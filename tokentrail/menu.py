@@ -11,7 +11,7 @@ from tokentrail.case import CASES, Case, exists, list_cases, resolve, safe_name
 
 LINE = "-" * 64
 EVIDENCE = [("Session file", "file", False), ("Disk image", "file", True),
-            ("Memory image", "file", True), ("Folder (live triage)", "folder", False)]
+            ("Memory image", "file", True)]
 
 
 def ask(prompt: str, default: str = "") -> str:
