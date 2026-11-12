@@ -98,8 +98,13 @@ class Pipeline(unittest.TestCase):
         )
         self.assertEqual(code, 0)
 
+    def ingest_files(self, *names):
+        """Ingest evidence files one by one (folders are not ingested)."""
+        for n in names:
+            self.ingest(str(self.ev / n))
+
     def test_ingest_records_hashes_and_unpacks_server_tokens(self):
-        self.ingest(str(self.ev))
+        self.ingest_files("c1.slot", "chat.sqlite", "model.gguf")
         items = {it["kind"]: it for it in Case(self.case).items()}
         self.assertEqual(set(items), {"llama_slot", "sqlite_db", "gguf_model"})
         slot = items["llama_slot"]
@@ -109,7 +114,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(slot["extraction"]["n_tokens"], len(CONV))
 
     def test_recover_e1_transcript_starts_with_system_and_report_is_written(self):
-        self.ingest(str(self.ev))
+        self.ingest_files("c1.slot", "model.gguf")
         code, _ = run("recover", "--case", str(self.case))  # model picked from the ingested GGUF
         self.assertEqual(code, 0)
         res = Case(self.case).recovered()[0]
@@ -122,7 +127,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(run("report", "--case", str(self.case))[0], 0)
         self.assertEqual(
             [x["action"] for x in Case(self.case).actions()],
-            ["case_created", "ingest", "recover", "report"],
+            ["case_created", "ingest", "ingest", "recover", "report"],
         )
         page = (self.case / "case.html").read_text(encoding="utf-8")
         for s in (
@@ -140,7 +145,7 @@ class Pipeline(unittest.TestCase):
         )
 
     def test_changed_evidence_fails_the_hash_check(self):
-        self.ingest(str(self.ev))
+        self.ingest_files("c1.slot")
         with open(self.slot, "ab") as f:
             f.write(b"x")
         code, _ = run("recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf"))
@@ -162,7 +167,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(res["turns"][2]["text"], "Ok")
 
     def test_edited_action_log_breaks_the_chain(self):
-        self.ingest(str(self.ev))
+        self.ingest_files("c1.slot")
         self.ingest(str(self.slot))
         log = self.case / "actions.jsonl"
         lines = log.read_text(encoding="utf-8").splitlines()
@@ -171,7 +176,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(Case(self.case).verify_log(), (False, 3))
 
     def test_a_missing_manifest_or_log_is_flagged_not_skipped_or_a_crash(self):
-        self.ingest(str(self.ev))
+        self.ingest_files("c1.slot")
         (self.case / "ingest" / "I01" / "manifest.json").unlink()
         self.assertEqual(run("report", "--case", str(self.case))[0], 0)
         self.assertIn(
@@ -186,14 +191,14 @@ class Pipeline(unittest.TestCase):
     def test_raw_search_skips_model_files_and_a_removed_ingest_label_is_not_reused(self):
         from tokentrail.search import evidence_files
 
-        self.ingest(str(self.ev))
+        self.ingest_files("c1.slot", "model.gguf")
         names = [Path(p).name for p in evidence_files(Case(self.case))]
         self.assertIn("c1.slot", names)
         self.assertNotIn("model.gguf", names)
         self.ingest(str(self.slot))
         shutil.rmtree(self.case / "ingest" / "I01")
         self.ingest(str(self.slot))
-        self.assertTrue((self.case / "ingest" / "I03" / "manifest.json").exists())
+        self.assertTrue((self.case / "ingest" / "I04" / "manifest.json").exists())
 
     def test_ingest_without_case_opens_the_next_numbered_case(self):
         cases = self.case.parent / "cases"
@@ -210,7 +215,7 @@ class Pipeline(unittest.TestCase):
         extract._build_synthetic(
             self.ev / "c1_later.slot", extract.MAGIC_GGSQ, 4, server_words(longer)
         )
-        self.ingest(str(self.ev))
+        self.ingest_files("c1.slot", "c1_later.slot", "model.gguf")
         self.assertEqual(run("recover", "--case", str(self.case))[0], 0)
         convs = report_html.merge(Case(self.case).recovered())
         self.assertEqual(len(convs), 1)
@@ -242,9 +247,17 @@ class Pipeline(unittest.TestCase):
         )
         self.assertIn(f"SHA-256:   {extract.sha256_file(self.slot)}", out.getvalue())
 
-    def test_case_inside_the_evidence_is_refused(self):
-        with self.assertRaises(SystemExit):
-            run("ingest", str(self.ev), "--case", str(self.ev / "case"))
+    def test_a_folder_is_not_ingested(self):
+        with self.assertRaisesRegex(SystemExit, "folders are not ingested"):
+            run("ingest", str(self.ev), "--case", str(self.case))
+        self.assertFalse(self.case.exists())
+
+    def test_evidence_inside_the_case_is_refused(self):
+        inner = self.case / "c1.slot"
+        self.case.mkdir()
+        shutil.copy(self.slot, inner)
+        with self.assertRaisesRegex(SystemExit, "must not be inside"):
+            run("ingest", str(inner), "--case", str(self.case))
 
 
 if __name__ == "__main__":

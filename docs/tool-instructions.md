@@ -17,7 +17,7 @@ Main menu
 
 | Option | What it does |
 |---|---|
-| 1. Ingest | Takes a session file, a disk image or a memory image (or a folder) **read-only**, hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
+| 1. Ingest | Takes a session file, a disk image or a memory image **read-only** (folders are not ingested), hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
 | 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below) |
 | 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, transcript per session with method and confidence, model check, keyword hits (if you give keywords), evidence and hashes, timeline of file times, limits, glossary, activity log |
 
@@ -91,7 +91,6 @@ What kind of evidence?
   1. Session file
   2. Disk image
   3. Memory image
-  4. Folder (live triage)
   0. Back
 Select: 3
 Path to the memory image (drag it here, or press Enter to browse; 0 to go back):
@@ -123,6 +122,9 @@ Acquiring E:\Evidence\Operation Clearwater\20261025.mem ... (hashing and searchi
   around paths with spaces are fine.
 - **Case name:** leave it empty to get the next case number (`case01`, `case02`, ...). An existing name
   asks whether to add the evidence to that case; each ingest into a case is numbered I01, I02, ...
+- **Folders are not ingested.** Ingest each session file on its own, or the disk image the folder came
+  from (carving finds the slots, deleted ones included). This keeps the evidence to fixed, hashed copies
+  rather than a live file system that applications might still be changing.
 - **Session file:** read as is. **Disk / memory image:** searched for session headers; every session found
   (including deleted ones still in unallocated space) is carved into `ingest\INN\carved\`.
 - For files over 2 GB it asks whether to hash a second time afterwards; that proves the evidence did not
@@ -187,7 +189,7 @@ Open it in the browser now? [Y/n]:
 
 **Keywords (optional):** press Enter straight away to skip. Keywords are matched case-insensitively in
 every message of every recovered session, E1's and E2's text separately (so a word only E2 shows is found
-too). With the raw search, each acquired file (and each file found in an ingested folder) is also read in
+too). With the raw search, each acquired evidence file (session file or image; model files are skipped) is also read in
 chunks, read-only, for the keyword as UTF-8 and UTF-16LE, as `strings` would find it. Up to 100 hits per
 keyword and place are kept. The search is logged and saved in `search.json`; each report shows the search
 made for it.
@@ -248,7 +250,7 @@ case\Clearwater\
   Clearwater.html               the report
 ```
 
-Item ids are `<ingest>-fs-NNNNN` (a file found in a folder or the session file itself) or
+Item ids are `<ingest>-fs-NNNNN` (the ingested session file itself) or
 `<ingest>-carve-NNNNN` (carved from an image at the byte offset recorded in the manifest). For a whole
 file the item's SHA-256 covers the file. For a carved slot, carving walks its layout
 (`tokentrail/extract.py`: header, `tokens[]`, the KV cache and any extra sections llama-server adds) to

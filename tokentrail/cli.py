@@ -1,6 +1,6 @@
 """Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
 
-ingest   hash and record a session file, a folder or a disk/memory image (read-only), carve slots
+ingest   hash and record a session (slot) file or a disk/memory image (read-only), carve slots
 recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared
 report   examiner report: <case>/<case id>.html, with keyword hits in the transcripts (and evidence)
 """
@@ -30,6 +30,8 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     src = Path(src).resolve()
     if not src.exists():
         raise SystemExit(f"input not found: {src}")
+    if src.is_dir():
+        raise SystemExit("folders are not ingested: give a session (slot) file, or a disk or memory image")
     if inside(case.root, src) or (src.is_file() and inside(src, case.root)):
         raise SystemExit("the case folder must not be inside the evidence (or the evidence in the case)")
     case.create_if_missing(first_name, last_name)
@@ -49,7 +51,7 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     meta = case.meta()
     examiner = " ".join(x for x in (first_name.strip(), last_name.strip()) if x) or meta["examiner"]
     man.update(ingest=label, case_id=meta["case_id"], examiner=examiner, tool_version=VERSION,
-               evidence_type=evidence_type or ("folder" if src.is_dir() else man["mode"]))
+               evidence_type=evidence_type or man["mode"])
     if "input_sha256" in man and verify:
         after = sha256_file(src)
         man["input_sha256_after"] = after
@@ -415,8 +417,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", action="version", version=f"tokentrail {VERSION}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("ingest", help="hash and record a file, folder or image; carve slots")
-    p.add_argument("input", help="session/slot file, folder, or raw disk/memory image")
+    p = sub.add_parser("ingest", help="hash and record a session file or an image; carve slots")
+    p.add_argument("input", help="session (slot) file, or raw disk/memory image")
     p.add_argument("--case", help="case name (case01, under case/) or folder path; default: a new caseNN")
     p.add_argument("--image", action="store_true", help="carve a single file even if it is itself a slot")
     p.add_argument("--first-name", help="examiner first name (first ingest of a case)")
