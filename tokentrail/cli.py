@@ -418,7 +418,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("ingest", help="hash and record a session file or an image; carve slots")
-    p.add_argument("input", help="session (slot) file, or raw disk/memory image")
+    p.add_argument("input", help="session file (.bin: llama.cpp ggsq/ggsn), disk image (.img/.dd/.raw/.001) "
+                   "or memory image (.raw/.mem/.dmp/.vmem); raw, uncompressed")
     p.add_argument("--case", help="case name (case01, under case/) or folder path; default: a new caseNN")
     p.add_argument("--image", action="store_true", help="carve a single file even if it is itself a slot")
     p.add_argument("--first-name", help="examiner first name (first ingest of a case)")
