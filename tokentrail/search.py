@@ -24,27 +24,34 @@ def _snippet(text: str, at: int, n: int) -> str:
 
 
 def search_transcripts(case: Case, keywords: list[str]) -> list[dict]:
-    """Find each keyword in every message of every recovered session (E1 and E2 separately)."""
-    hits = []
+    """Find each keyword in every message of every recovered session (E1 and E2 separately), and of
+    every conversation memkv rebuilt from a memory image."""
+    sources = []  # (item, method, turns)
     for r in case.recovered():
         for method in ("e1", "e2"):
             res = r.get(method) or {}
-            if res.get("status") != "ok":
-                continue
-            for n, t in enumerate(res["turns"]):
-                for field in ("text", "reasoning"):
-                    text = t.get(field) or ""
-                    low = text.lower()
-                    for kw in keywords:
-                        start, found = 0, 0
-                        while (at := low.find(kw.lower(), start)) != -1 and found < MAX_HITS:
-                            hits.append({"keyword": kw, "where": "transcript", "item": r["item"],
-                                         "method": method, "message": n, "role": t["role"],
-                                         "in_reasoning": field == "reasoning", "position": at,
-                                         "context": _snippet(text, at, len(kw))})
-                            start, found = at + 1, found + 1
+            if res.get("status") == "ok":
+                sources.append((r["item"], method, res["turns"]))
+    for mres in case.memory_results():
+        for key, method in (("e2_sessions", "e2"), ("e1_token_runs", "e1")):
+            for sess in mres.get(key, []):
+                if sess.get("status", "ok") == "ok":
+                    sources.append((f"{mres['ingest']}-{sess['id']}", method, sess["turns"]))
+    hits = []
+    for item, method, turns in sources:
+        for n, t in enumerate(turns):
+            for field in ("text", "reasoning"):
+                text = t.get(field) or ""
+                low = text.lower()
+                for kw in keywords:
+                    start, found = 0, 0
+                    while (at := low.find(kw.lower(), start)) != -1 and found < MAX_HITS:
+                        hits.append({"keyword": kw, "where": "transcript", "item": item,
+                                     "method": method, "message": n, "role": t["role"],
+                                     "in_reasoning": field == "reasoning", "position": at,
+                                     "context": _snippet(text, at, len(kw))})
+                        start, found = at + 1, found + 1
     return hits
-
 
 def evidence_files(case: Case) -> list[str]:
     """The acquired evidence files, without model files (weights, not chats)."""
@@ -90,7 +97,7 @@ def search(case: Case, keywords: list[str], raw: bool = False) -> dict:
     if not keywords:
         raise SystemExit("no keywords given")
     hits = search_transcripts(case, keywords)
-    searched = ["recovered transcripts (E1 and E2)"]
+    searched = ["recovered transcripts (E1 and E2, slot files and memory images)"]
     if raw:
         for p in evidence_files(case):
             if os.path.isfile(p):

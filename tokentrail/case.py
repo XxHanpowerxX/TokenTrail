@@ -137,6 +137,13 @@ class Case:
             for p in sorted((self.root / "recovered").glob("*.json"))
         ]
 
+    def memory_results(self) -> list[dict]:
+        """Return the memkv result of every recovered memory image (memory/<ingest>.json)."""
+        return [
+            json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted((self.root / "memory").glob("*.json"))
+        ]
+
 
 def summary(case: Case) -> dict:
     """What a case holds, for listing: examiner, created, evidence, sessions, recoveries, report."""
@@ -149,7 +156,8 @@ def summary(case: Case) -> dict:
         "evidence": [{"ingest": m.get("ingest"), "input": m.get("input"),
                       "sha256": m.get("input_sha256")} for m in mans],
         "sessions": sum(it["kind"] in ("llama_slot", "llama_session") for m in mans for it in m["items"]),
-        "recovered": len(case.recovered()), "report": str(report) if report.exists() else None,
+        "recovered": len(case.recovered()) + len(case.memory_results()),
+        "report": str(report) if report.exists() else None,
         "size": size,
     }
 
