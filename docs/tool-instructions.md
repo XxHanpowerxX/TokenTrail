@@ -12,6 +12,7 @@ Main menu
   1. Ingest evidence
   2. Recover conversations
   3. Generate report
+  4. View or delete existing cases
   0. Exit
 ```
 
@@ -20,6 +21,7 @@ Main menu
 | 1. Ingest | Takes a session file, a disk image or a memory image **read-only** (folders are not ingested), hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
 | 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below) |
 | 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, transcript per session with method and confidence, model check, keyword hits (if you give keywords), evidence and hashes, timeline of file times, limits, glossary, activity log |
+| 4. View or delete existing cases | Lists every case (examiner, opened, evidence, sessions, recoveries, report, size). Pick one to see its evidence and hashes, open its report, or delete it after typing its name to confirm |
 
 Every action is appended to the case's activity log (`actions.jsonl`). Each line carries the SHA-256 of
 the previous line, so an edited or deleted entry shows up in the report.
@@ -88,9 +90,9 @@ Open Command Prompt in the folder with the .exe and run `tokentrail.exe` (or dou
 Select: 1
 
 What kind of evidence?
-  1. Session file
-  2. Disk image
-  3. Memory image
+  1. Session file: .bin (llama.cpp slot or session file, any name: ggsq/ggsn header)
+  2. Disk image: .img, .dd, .raw, .001 (raw/dd image, uncompressed; convert E01 first)
+  3. Memory image: .raw, .mem, .dmp, .vmem, .bin (raw RAM capture or full process dump)
   0. Back
 Select: 3
 Path to the memory image (drag it here, or press Enter to browse; 0 to go back):
@@ -118,6 +120,16 @@ Acquiring E:\Evidence\Operation Clearwater\20261025.mem ... (hashing and searchi
 ----------------------------------------------------------------
 ```
 
+- **Accepted formats:** the tool recognises evidence by its content, not its extension, so other names
+  work too:
+
+  | Evidence type | Formats | Notes |
+  |---|---|---|
+  | Session file | `.bin` (also `.slot`, `.session` or no extension) | a llama.cpp slot (`ggsq`) or session (`ggsn`) file. A file without that header is searched as an image |
+  | Disk image | `.img`, `.dd`, `.raw`, `.001` | raw (dd) image, uncompressed. Convert E01/AFF4 to raw first |
+  | Memory image | `.raw`, `.mem`, `.dmp`, `.vmem`, `.bin` | raw RAM capture, or a full process dump of the engine. Convert hibernation files and compressed formats first |
+
+  The file picker filters by these extensions; choose "All files" for other names.
 - **Path:** type or paste it, drag the file into the window, or press Enter for a file picker. Quotes
   around paths with spaces are fine.
 - **Case name:** leave it empty to get the next case number (`case01`, `case02`, ...). An existing name
@@ -144,13 +156,7 @@ Which case do you want to recover?
 Select: 1
 
 The tool checks which model file made each session and refuses one that did not.
-
-Which model file(s) should be checked as well?
-  1. A model file (.gguf)
-  2. A folder of model files
-  0. Back
-Select: 2
-Path to the folder of model files ...: D:\models
+Path to the model file (.gguf) (drag it here, or press Enter to browse; 0 to go back): D:\models\qwen3-4b.gguf
 
 I01-carve-00000      ok      E1 ok | E2 ok | E1 vs E2: 0 of 1138 positions differ
 I01-carve-00001      ok      E1 no data | E2 ok
@@ -162,7 +168,8 @@ I02-carve-00003      failed  RuntimeError: hash check failed (...); evidence cha
 WARNING: E1 and E2 disagree in I01-carve-00002: tokens[] may have been edited.
 ```
 
-- **Model files:** give a file or a folder; GGUFs found in the evidence are always checked too. Each
+- **Model file:** give the `.gguf` file; GGUFs found in the evidence are checked too. (To check a whole
+  folder of models, use the command line: `recover --model FOLDER`.) Each
   session is recovered with the file the fingerprint names. If only another file of the same model fits,
   the menu asks whether to use it anyway.
 - **E1 and E2** run on every session that has their data; `E1 no data` means `tokens[]` is empty, `cut
@@ -212,6 +219,32 @@ The report is a single HTML file (open it in any browser, print it to PDF if nee
 | What this report cannot show | Limits in plain words |
 | Glossary | Token, session file, KV cache, context window, model file, SHA-256, carved |
 | Appendix | Activity log with each entry's chain hash |
+
+### 2.4 View or delete cases (option 4)
+
+```
+Select: 4
+
+Cases in C:\Tools\TokenTrail\case:
+  1. case01  |  Daniel Lai  |  opened 2026-11-12T08:10:02Z  |  1 evidence, 4 session(s), 4 recovered, report written  |  612.4 MB
+  2. Clearwater  |  Daniel Lai  |  opened 2026-11-13T02:41:55Z  |  2 evidence, 2 session(s), 0 recovered, no report yet  |  210.0 MB
+
+Choose a case to see its details or delete it:  ...  Select: 1
+(case folder, examiner, sessions, report, and each evidence file with its SHA-256)
+
+What do you want to do with 'case01'?
+  1. Open its report in the browser
+  2. Delete this case
+  0. Back to the list
+Select: 2
+Type the case name (case01) to confirm, or press Enter to cancel: case01
+  Deleted case01. A record of it was added to C:\Tools\TokenTrail\case\deleted_cases.jsonl.
+```
+
+Deleting removes the case folder: manifests, carved copies, recovered transcripts, report and activity
+log. **The evidence itself is never touched.** Before deleting, the tool appends a record to
+`case\deleted_cases.jsonl` (case, examiner, evidence hashes, the last activity-log hash, who deleted it
+and when), so a deletion can still be accounted for.
 
 ## 3. Command line (scripts, same functions)
 

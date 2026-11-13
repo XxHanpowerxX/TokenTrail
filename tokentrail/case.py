@@ -19,6 +19,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -135,6 +136,40 @@ class Case:
             json.loads(p.read_text(encoding="utf-8"))
             for p in sorted((self.root / "recovered").glob("*.json"))
         ]
+
+
+def summary(case: Case) -> dict:
+    """What a case holds, for listing: examiner, created, evidence, sessions, recoveries, report."""
+    meta, mans = case.meta(), case.manifests()
+    report = case.root / f"{meta['case_id']}.html"
+    size = sum(p.stat().st_size for p in case.root.rglob("*") if p.is_file())
+    return {
+        "case_id": meta["case_id"], "examiner": meta.get("examiner", ""),
+        "created_utc": meta.get("created_utc", ""), "path": str(case.root),
+        "evidence": [{"ingest": m.get("ingest"), "input": m.get("input"),
+                      "sha256": m.get("input_sha256")} for m in mans],
+        "sessions": sum(it["kind"] in ("llama_slot", "llama_session") for m in mans for it in m["items"]),
+        "recovered": len(case.recovered()), "report": str(report) if report.exists() else None,
+        "size": size,
+    }
+
+
+def delete(case: Case) -> dict:
+    """Delete a case folder (the tool's own outputs; evidence is never inside it).
+
+    A record of what was deleted (case, examiner, evidence hashes, the last action log entry's hash,
+    who and when) is appended to deleted_cases.jsonl next to the case folders first.
+    """
+    case.require()
+    info = summary(case)
+    record = {"deleted_utc": utc_now(), "user": getpass.getuser(), "host": platform.node(),
+              "tool_version": VERSION, "case_id": info["case_id"], "path": info["path"],
+              "examiner": info["examiner"], "created_utc": info["created_utc"],
+              "evidence": info["evidence"], "log_last_line_sha256": case._last_line_sha()}
+    with open(case.root.parent / "deleted_cases.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+    shutil.rmtree(case.root)
+    return record
 
 
 def resolve(arg: str | None) -> Path:
