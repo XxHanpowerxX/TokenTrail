@@ -19,7 +19,7 @@ Main menu
 | Option | What it does |
 |---|---|
 | 1. Ingest | Takes a session file, a disk image or a memory image **read-only** (folders are not ingested), hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
-| 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below) |
+| 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below). Memory images are also scanned for conversations held in RAM without a session-file header (**memkv**, see [2.2.1](#221-memory-images-memkv)) |
 | 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, transcript per session with method and confidence, model check, keyword hits (if you give keywords), evidence and hashes, timeline of file times, limits, glossary, activity log |
 | 4. View or delete existing cases | Lists every case (examiner, opened, evidence, sessions, recoveries, report, size). Pick one to see its evidence and hashes, open its report, or delete it after typing its name to confirm |
 
@@ -178,6 +178,36 @@ WARNING: E1 and E2 disagree in I01-carve-00002: tokens[] may have been edited.
 - A failed hash check stops recovery of that session: the evidence changed since it was ingested.
 - Recovering again overwrites that session's result; the activity log keeps every run.
 
+#### 2.2.1 Memory images (memkv)
+
+A running llama-server or Ollama keeps the conversation in RAM **without a session-file header**, so
+carving alone often finds nothing in a memory image. For every evidence item ingested as **Memory image**,
+Recover therefore also runs `tokentrail/memkv.py` with the model file you give, in the same step:
+
+```
+Ingest (1) → Memory image: carve slots + scan for token arrays and chat text
+Recover (2) → path to the .gguf → carved slots (as above) + memkv on the memory image
+Report (3) → "Recovered from memory images"
+```
+
+```
+I01-memory  scanning the memory image for header-less KV rows and token arrays (memkv; large images take a while) ...
+I01-memory           ok      E2 (KV rows) 1 conversation(s), 1138 cells | E1 (token arrays) 2 | chat text 5 | model Qwen3-8B-Q4_K_M.gguf
+```
+
+- **E2 in RAM:** the whole image is scanned for runs of layer-0 V rows that match the model's table (F16,
+  and Q8_0 with its rotation); each run is turned back into words with E2's verdicts.
+- **E1 in RAM:** header-less token-ID arrays are found by the chat template's marker tokens and decoded
+  with the model's vocabulary. Where an E1 array and an E2 conversation match, the report says so.
+- The memory image's hash is re-checked first. With several model files (the one you give and any found
+  in the evidence) memkv runs with each and keeps the one that matches the most.
+- Results: `memory\I01.json` and one `.txt` per conversation in the case folder, the activity log, and the
+  report's **Recovered from memory images** section (what was and was not found, each conversation with
+  its byte offset, cache type, gaps and verdicts, the E1/E2 match, and chat-text fragments).
+- It reads the whole image against the table, so it takes a while on a large image (minutes to hours).
+- Best-effort: nothing is found if the cache was on the GPU, if V was stored transposed (flash attention
+  off), or if the conversation was already cleared from RAM. E2 is validated only on Qwen3-4B.
+
 ### 2.3 Report
 
 ```
@@ -252,7 +282,7 @@ With arguments, the .exe runs one step without the menu (`python -m tokentrail .
 the repository):
 
 ```powershell
-tokentrail.exe ingest "E:\Evidence\20261025.mem" --first-name Daniel --last-name Lai --case Clearwater
+tokentrail.exe ingest "E:\Evidence\20261025.mem" --memory --first-name Daniel --last-name Lai --case Clearwater
 tokentrail.exe ingest "E:\Evidence\disk.dd" --case Clearwater --image --no-verify
 tokentrail.exe recover --case Clearwater --model D:\models
 tokentrail.exe report --case Clearwater -k invoice -k "wire transfer" --raw
@@ -260,7 +290,7 @@ tokentrail.exe report --case Clearwater -k invoice -k "wire transfer" --raw
 
 | Command | Options |
 |---|---|
-| `ingest INPUT` | `--case NAME\|DIR` (default: next case number), `--first-name`, `--last-name` (or `--examiner "Full Name"`), `--image` (carve a single file even if it starts with a session header), `--no-verify` (skip the second hash) |
+| `ingest INPUT` | `--case NAME\|DIR` (default: next case number), `--first-name`, `--last-name` (or `--examiner "Full Name"`), `--memory` (the input is a memory image: carve, scan for token arrays and chat text, and run memkv at recover), `--image` (carve a single file even if it starts with a session header), `--no-verify` (skip the second hash) |
 | `recover --case NAME\|DIR` | `--model FILE.gguf\|FOLDER` (repeatable; the GGUFs ingest found are always added), `--item ID` (repeatable), `--method both\|e1\|e2` (default `both`), `--allow-same-model` (use another file of the same model when the exact file is missing), `--cache FILE` (E2 table) |
 | `report --case NAME\|DIR` | `--keyword/-k WORD` (repeatable), `--keywords-file FILE` (one per line), `--raw` (also search the raw evidence bytes); writes `<case>\<case>.html` |
 
@@ -279,6 +309,8 @@ case\Clearwater\
                                 hash check, e1 {status, turns, text},
                                 e2 {status, verdicts, turns, text, cells, k_check}, comparison
   recovered\I01-carve-00000.txt   the transcript shown first (E1's, else E2's) as plain text
+  memory\I01.json               memkv result for a memory image: found / not found, conversations
+  memory\I01-mem-kv-00000.txt   one transcript per conversation rebuilt from RAM (E2), mem-tok-* (E1)
   search.json                   the keyword search of the latest report that had keywords
   Clearwater.html               the report
 ```
@@ -306,9 +338,10 @@ its SHA-256 covers the header and token block. `carved_sha256` covers the carved
   for Q2_K-Q6_K and Q8_0 weights). Its thresholds are per model; see `recovery/README.md`.
 - E2 reads llama-server slot files (`ggsq` version 4). Session files (`ggsn`) are recovered from their
   token IDs only.
-- Memory images: only slot structures (header + tokens[] + KV cache) are found, by their header. KV data a
-  running engine holds loose in RAM is not recovered yet (see below). With GPU offload the KV cache is in GPU
-  memory, which RAM acquisition does not capture.
+- Memory images: carving finds slot structures by their header; memkv finds header-less layer-0 V rows
+  (non-transposed only, i.e. flash attention on) and token arrays. Cell positions in RAM are inferred from
+  memory order, so gaps and reused cells can split or mix a conversation. With GPU offload the KV cache is in
+  GPU memory, which RAM acquisition does not capture.
 - The E1 vs E2 comparison covers layer 0 only; it shows that `tokens[]` differs from what the model
   processed, not who changed it or when. On a transposed V (flash attention off) a cut-off file gives no
   complete cell.
@@ -320,20 +353,15 @@ its SHA-256 covers the header and token block. `carved_sha256` covers the carved
   for Ollama and LM Studio, and recovery of deleted files from file-system metadata (carving finds deleted
   sessions in a raw image by signature only).
 
-## 7. Next: E2 on KV data in raw memory dumps
+## 7. Memory images: what memkv still cannot do
 
-E2 only needs layer 0's V rows, so the same matching should work on the KV cache of a running llama-server
-found in a memory dump, where there is no slot file around it. Not built yet; what it needs:
+memkv (section 2.2.1) recovers conversations a running engine keeps in RAM. Open points:
 
-- **Finding layer 0's V tensor.** In RAM the cache is one buffer per layer (`cache_v_l0` ...), sized for the
-  whole context (`kv_size` cells, used or not), with no header. A scanner has to find runs of rows that
-  match the model's V table (F16: 2 bytes x n_embd_v_gqa per row, 2 KB for Qwen3-4B).
-- **Layout.** With flash attention off, llama.cpp stores V transposed (one row per dimension, not per
-  cell), so rows have to be reassembled before matching. A quantised cache (q8_0) is also Hadamard-rotated.
-- **Positions.** The slot file records each cell's position; in RAM that is in llama.cpp's cell metadata
-  (`llama_kv_cells`), elsewhere in the dump. Without it the order of cells in memory is only a guess, and
-  unused or reused cells have to be told apart.
+- **Transposed V.** With flash attention off, llama.cpp stores V per dimension, not per cell; memkv does
+  not reassemble that layout yet.
+- **Positions.** In RAM a cell's position is in llama.cpp's cell metadata (`llama_kv_cells`), elsewhere in
+  the dump. memkv uses memory order, so unused or reused cells can split or mix conversations.
 - **Engines.** Ollama and LM Studio embed their own llama.cpp builds; layouts must be checked per build.
-- **Test data.** Memory dumps of a llama-server (and Ollama, LM Studio) during the scripted conversations,
-  with flash attention on and off, F16 and q8_0, plus the client transcripts as ground truth, to measure it
-  like the PoC did. GPU-offloaded runs keep the cache in GPU memory and are out of reach of a RAM dump.
+- **Measurement.** Memory dumps of llama-server, Ollama and LM Studio during the scripted conversations
+  (flash attention on and off, F16 and q8_0), with the client transcripts as ground truth, to measure
+  recovery as the PoC did for slot files.
