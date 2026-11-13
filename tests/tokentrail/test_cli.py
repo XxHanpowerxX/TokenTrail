@@ -274,7 +274,7 @@ class Pipeline(unittest.TestCase):
         self.menu(["1", "1", str(self.slot), "Ada", "Lovelace", "", "0"], cases)
         out = self.menu(["2", "1", str(self.ev / "model.gguf"), "0"], cases)
         self.assertNotIn("Which model file(s) should be checked", out)
-        self.assertIn("1 of 1 session(s) recovered", out)
+        self.assertIn("1 of 1 session(s) / memory image(s) recovered", out)
 
     def test_menu_lists_cases_and_deletes_one_after_confirmation(self):
         cases = self.case.parent / "cases"
@@ -291,6 +291,128 @@ class Pipeline(unittest.TestCase):
         self.assertEqual((rec["case_id"], rec["examiner"]), ("case01", "Ada Lovelace"))
         self.assertEqual(rec["evidence"][0]["sha256"], extract.sha256_file(self.slot))
         self.assertTrue(self.slot.exists())  # the evidence is never touched
+
+    def fake_memkv(self, dump, model, **kw):
+        """tokentrail.memkv.analyze_memory stand-in: one E2 conversation and one E1 word list."""
+        turns = [
+            {"role": "user", "text": "where is the vault key", "start": 0, "end": 5, "closed": True}
+        ]
+        text = "--- USER  (tokens 0..5)\nwhere is the vault key"
+        found = {
+            "kv_v_sessions": 1,
+            "kv_v_blocks": 1,
+            "kv_v_blocks_total": 1,
+            "kv_v_cells": 5,
+            "token_runs": 1,
+            "token_runs_failed": 0,
+            "chat_text_fragments": 1,
+            "headered_slots": 0,
+        }
+        return {
+            "dump": {"path": str(dump), "size": 1, "sha256": "x"},
+            "model": {"path": str(model), "sha256": "m" * 64, "fingerprint": {}},
+            "layouts_checked": ["F16"],
+            "found": found,
+            "not_found": ["No headered llama.cpp slot/session artifacts (ggsq/ggsn) found."],
+            "e2_sessions": [
+                {
+                    "id": "mem-kv-00000",
+                    "status": "ok",
+                    "offset": 4096,
+                    "end_offset": 5000,
+                    "cache_type": "F16",
+                    "n_rot_v": 0,
+                    "verdicts": {"confident": 5},
+                    "cells_read": 5,
+                    "blocks": [{}],
+                    "gaps": [],
+                    "copies": [],
+                    "median_v_gap": 1e-5,
+                    "turns": turns,
+                    "text": text,
+                }
+            ],
+            "e1_token_runs": [
+                {
+                    "id": "mem-tok-00000",
+                    "status": "ok",
+                    "offset": 9000,
+                    "end_offset": 9020,
+                    "token_format": "raw_int32",
+                    "n_tokens": 5,
+                    "copies": [],
+                    "turns": turns,
+                    "text": text,
+                }
+            ],
+            "chat_texts": [
+                {
+                    "offset": 100,
+                    "end": 140,
+                    "encoding": "utf-8",
+                    "chars": 40,
+                    "preview": '{"role":"user","content":"vault"}',
+                    "copies": 0,
+                }
+            ],
+            "headered_slots": [],
+            "cross_check": [
+                {
+                    "e2_session": "mem-kv-00000",
+                    "e1_session": "mem-tok-00000",
+                    "match": "exact_turns",
+                }
+            ],
+        }
+
+    def test_memory_image_is_scanned_by_memkv_at_recover_and_reported(self):
+        ram = self.ev / "ram.raw"
+        ram.write_bytes(b"\x00" * 4096 + b"\x11" * 4096)
+        self.ingest("--memory", str(ram))
+        man = Case(self.case).manifests()[0]
+        self.assertEqual(man["evidence_type"], "memory image")
+        self.assertIn("memory-scan", man["mode"])
+        with mock.patch("tokentrail.memkv.analyze_memory", self.fake_memkv):
+            code, out = run(
+                "recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf")
+            )
+        self.assertEqual(code, 0)  # no slot file, but the memory image is recovered
+        self.assertIn("I01-memory", out)
+        res = Case(self.case).memory_results()[0]
+        self.assertEqual((res["status"], res["hash_verified"]), ("ok", True))
+        self.assertEqual(res["found"]["kv_v_sessions"], 1)
+        self.assertTrue((self.case / "memory" / "I01-mem-kv-00000.txt").exists())
+        self.assertEqual(run("report", "--case", str(self.case), "-k", "vault")[0], 0)
+        page = (self.case / "case.html").read_text(encoding="utf-8")
+        for s in (
+            "Recovered from memory images",
+            "mem-kv-00000: E2",
+            "mem-tok-00000: E1",
+            "where is the vault key",
+            "1 conversation(s) rebuilt",
+            "I01-mem-kv-00000",
+        ):
+            self.assertIn(s, page)
+
+    def test_a_changed_memory_image_is_not_recovered(self):
+        ram = self.ev / "ram.raw"
+        ram.write_bytes(b"\x00" * 4096)
+        self.ingest("--memory", str(ram))
+        ram.write_bytes(b"\x01" * 4096)
+        with mock.patch("tokentrail.memkv.analyze_memory", self.fake_memkv):
+            run("recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf"))
+        res = Case(self.case).memory_results()[0]
+        self.assertEqual((res["status"], res["hash_verified"]), ("failed", False))
+        self.assertIn("evidence changed", res["error"])
+
+    def test_menu_memory_image_turns_on_the_memory_scan(self):
+        cases = self.case.parent / "cases"
+        ram = self.ev / "ram.raw"
+        ram.write_bytes(b"\x00" * 4096)
+        self.menu(["1", "3", str(ram), "Ada", "Lovelace", "", "0"], cases)
+        man = Case(cases / "case01").manifests()[0]
+        self.assertEqual(man["evidence_type"], "memory image")
+        self.assertIn("memory-scan", man["mode"])
 
     def test_a_folder_is_not_ingested(self):
         with self.assertRaisesRegex(SystemExit, "folders are not ingested"):

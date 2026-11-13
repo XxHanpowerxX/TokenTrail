@@ -148,7 +148,8 @@ def build(case: Case, search: dict | None = None) -> dict:
             "log_entries": len(actions), "log_last_sha256": case._last_line_sha(),
             "bad_manifests": bad_manifests,
             "actions": actions, "ingests": case.manifests(), "items": items,
-            "recovered": recovered, "conversations": convs, "timeline": timeline, "search": search}
+            "recovered": recovered, "conversations": convs, "timeline": timeline, "search": search,
+            "memory": case.memory_results()}
 
 
 # --------------------------------------------------------------------------- render
@@ -332,6 +333,59 @@ def _model_check(r: dict) -> str:
     return "".join(out)
 
 
+def _memory(res: dict) -> str:
+    """One memory image's memkv result: what was found and not found, and each rebuilt conversation."""
+    e = html.escape
+    head = f"<h3>{e(res['ingest'])}: <code>{e(os.path.basename(res['input']))}</code></h3>"
+    hashed = ("✔ unchanged since ingest" if res.get("hash_verified")
+              else "<span class='bad'>✘ changed since ingest</span>")
+    if res["status"] != "ok":
+        return head + f"<p>Hash check: {hashed}.</p><p class='bad'>Not recovered: {e(res['error'])}</p>"
+    f, m = res["found"], res["model"]
+    failed = f", {f['token_runs_failed']} not decodable" if f.get("token_runs_failed") else ""
+    out = [head, f"<p class='meta'>Hash check: {hashed} · model <code>{e(os.path.basename(m['path']))}</code> "
+                 f"<code class='hash'>{e(m['sha256'])}</code> · cache layouts checked: "
+                 f"{e(', '.join(res['layouts_checked']) or 'none')}</p>",
+           "<table><tr><th>Searched for</th><th>Found</th></tr>"
+           f"<tr><td>E2: the model's working memory (header-less layer-0 V rows)</td><td>{f['kv_v_sessions']} "
+           f"conversation(s), {f['kv_v_cells']} cells in {f['kv_v_blocks']} block(s)</td></tr>"
+           f"<tr><td>E1: word lists (header-less token-ID arrays)</td><td>{f['token_runs']} decoded{failed}"
+           "</td></tr>"
+           f"<tr><td>Chat text fragments (UTF-8 / UTF-16)</td><td>{f['chat_text_fragments']}</td></tr>"
+           f"<tr><td>Saved session files with a header (ggsq/ggsn)</td><td>{f['headered_slots']}</td></tr></table>"]
+    if res.get("not_found"):
+        out.append("<p>Not found:</p><ul>" + "".join(f"<li>{e(x)}</li>" for x in res["not_found"]) + "</ul>")
+    others = [c for c in res.get("candidates", []) if c["path"] != m["path"]]
+    if others:
+        out.append("<p class='muted'>Other model files tried: " + e("; ".join(
+            f"{os.path.basename(c['path'])}: " + (c["error"] if c.get("error") else
+                                                   f"{c['found']['kv_v_cells']} cells, {c['found']['token_runs']} arrays")
+            for c in others)) + "</p>")
+    for s_ in res.get("e2_sessions", []):
+        v = s_.get("verdicts") or {}
+        conf = ", ".join(f"{v.get(k, 0)} {k}" for k in ("confident", "ambiguous", "duplicate"))
+        out.append(f"<h4>{e(s_['id'])}: E2, rebuilt from the model's working memory</h4><p class='meta'>At byte "
+                   f"0x{s_['offset']:X}–0x{s_['end_offset']:X} · {e(s_['cache_type'])} cache · {s_['cells_read']} cells "
+                   f"in {len(s_['blocks'])} block(s), {len(s_['gaps'])} gap(s), {len(s_['copies'])} other cop(ies) in RAM · "
+                   f"{conf} · median gap {s_['median_v_gap']:.2e}</p><div class='text'>{_text(s_['text'])}</div>")
+    for t in res.get("e1_token_runs", []):
+        if t.get("status") != "ok":
+            continue
+        out.append(f"<h4>{e(t['id'])}: E1, decoded from a word list in RAM</h4><p class='meta'>At byte "
+                   f"0x{t['offset']:X}–0x{t['end_offset']:X} · {e(t['token_format'])} · {t['n_tokens']} tokens · "
+                   f"{len(t['copies'])} other cop(ies) in RAM</p><div class='text'>{_text(t['text'])}</div>")
+    if res.get("cross_check"):
+        out.append("<p>E1 vs E2 in RAM: " + e("; ".join(
+            f"{c['e2_session']} and {c['e1_session']}: {c['match'].replace('_', ' ')}" for c in res["cross_check"]))
+            + "</p>")
+    if res.get("chat_texts"):
+        out.append("<details><summary>Chat text fragments found in RAM</summary><table><tr><th>At byte</th>"
+                   "<th>Encoding</th><th>Characters</th><th>Start of the text</th></tr>" + "".join(
+                       f"<tr><td>0x{c['offset']:X}</td><td>{e(c['encoding'])}</td><td>{c['chars']}</td>"
+                       f"<td>{e(c['preview'])}</td></tr>" for c in res["chat_texts"]) + "</table></details>")
+    return "".join(out)
+
+
 def _keywords(search: dict | None) -> str:
     """The keyword search run for this report: counts and one row per hit."""
     e = html.escape
@@ -380,7 +434,7 @@ def render(rep: dict) -> str:
     slots = [it for it in rep["items"] if it["kind"] in ("llama_slot", "llama_session")]
     unsure = sum(_uncertain(r["turns"]) for r in ok)
     unchanged = all(g.get("input_unchanged") is not False for g in rep["ingests"]) and \
-        all(r.get("hash_verified") for r in rec)
+        all(r.get("hash_verified") for r in rec) and all(m.get("hash_verified") for m in rep["memory"])
     e = html.escape
 
     sources = "; ".join(f"{e(g.get('evidence_type') or g['mode'])} <code>{e(os.path.basename(g['input']))}</code>"
@@ -398,6 +452,12 @@ def render(rep: dict) -> str:
                        "<mark class='unsure'>[like this?]</mark>. Hover over one for details.")
     if failed:
         summary.append(f"{len(failed)} session(s) could not be recovered (see Recovered sessions).")
+    mem_ok = [m for m in rep["memory"] if m["status"] == "ok"]
+    if rep["memory"]:
+        n_e2 = sum(m["found"]["kv_v_sessions"] for m in mem_ok)
+        n_e1 = sum(m["found"]["token_runs"] for m in mem_ok)
+        summary.append(f"Memory image(s): {n_e2} conversation(s) rebuilt from the model's working memory and "
+                       f"{n_e1} word list(s) decoded, found directly in RAM (see Recovered from memory images).")
     checked = [r for r in ok if r.get("comparison")]
     flagged = [r for r in checked if r["comparison"]["disagree"]]
     if flagged:
@@ -461,7 +521,8 @@ def render(rep: dict) -> str:
         f"<tr><td>{e(it['id'])}</td><td>{e(kinds.get(it['kind'], it['kind']))}</td><td>{e(_where(it))}</td>"
         f"<td>{_size(it['size'])}</td><td><code class='hash'>{e(it['sha256'])}</code></td></tr>"
         for it in rep["items"])
-    used = sorted({(r["model"]["path"], r["model"]["sha256"]) for r in ok})
+    used = sorted({(r["model"]["path"], r["model"]["sha256"]) for r in ok}
+                  | {(m["model"]["path"], m["model"]["sha256"]) for m in rep["memory"] if m["status"] == "ok"})
     models = "".join(f"<tr><td><code>{e(p)}</code></td><td><code class='hash'>{e(s)}</code></td></tr>"
                      for p, s in used)
 
@@ -541,6 +602,12 @@ recovery.</p></div>
 <p class="muted">Each conversation is shown once, in order. When the same chat was saved several times, the saves
 are combined; the session(s) each message was found in are shown on its right.</p>
 {conv_html}
+
+{"<h2>Recovered from memory images</h2><p class='muted'>A running AI keeps the conversation in RAM without a "
+ "session-file header: its working memory (layer-0 V rows of the KV cache) and its word list (token IDs). These were "
+ "found by scanning the whole memory image against a table computed from the model file (tokentrail/memkv.py). "
+ "This is best-effort: with GPU offload the working memory is not in RAM, and only the non-transposed layout "
+ "(flash attention on) is read.</p>" + "".join(_memory(m) for m in rep["memory"]) if rep["memory"] else ""}
 
 <h2>Recovered sessions</h2>
 {sess_html}

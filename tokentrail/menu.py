@@ -161,7 +161,7 @@ def do_ingest() -> None:
 
 def do_recover() -> None:
     """2. Recover: case, model file(s), then the model check, E1 and E2."""
-    from tokentrail.cli import models_in_case, recover
+    from tokentrail.cli import memory_ingests, models_in_case, recover
 
     case = pick_case("recover")
     if case is None:
@@ -178,7 +178,11 @@ def do_recover() -> None:
     models = [str(p)]
     print("\nRecovering. E1 reads the saved word list (tokens[]); E2 reads only layer 0 of the KV cache."
           "\nThey are separate methods: each runs where its data is there, and they are compared where"
-          "\nboth work. The first E2 for a model builds a table from it (about 30 s).\n")
+          "\nboth work. The first E2 for a model builds a table from it (about 30 s; minutes for 8B).")
+    if memory_ingests(case):
+        print("Memory images are also scanned for the model's working memory and word lists held in RAM"
+              "\nwithout a session-file header (memkv). That reads the whole image: large images take a while.")
+    print()
     done = recover(case, models)
     same = [d["item"] for d in done if d["status"] != "ok" and "--allow-same-model" in (d["error"] or "")]
     if same and yes(f"\n{len(same)} session(s) have no exact model file, only another file of the same "
@@ -187,7 +191,7 @@ def do_recover() -> None:
             case, models, items=same, allow_same_model=True)
     ok = sum(d["status"] == "ok" for d in done)
     flagged = [d["item"] for d in done if d.get("disagree")]
-    print(f"\n{ok} of {len(done)} session(s) recovered. Next: 3. Generate report.")
+    print(f"\n{ok} of {len(done)} session(s) / memory image(s) recovered. Next: 3. Generate report.")
     if flagged:
         print(f"WARNING: E1 and E2 disagree in {', '.join(flagged)}: tokens[] may have been edited.")
 
