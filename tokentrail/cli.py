@@ -1,7 +1,8 @@
 """Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
 
 ingest   hash and record a session (slot) file or a disk/memory image (read-only), carve slots
-recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared
+recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared; memory images
+         are also scanned for header-less KV rows and token arrays (tokentrail/memkv.py)
 report   examiner report: <case>/<case id>.html, with keyword hits in the transcripts (and evidence)
 """
 
@@ -15,6 +16,17 @@ from tokentrail.case import Case, inside, resolve, utc_now, write_json
 from tokentrail.extract import sha256_file
 
 SLOT_KINDS = ("llama_slot", "llama_session")
+MEMORY_IMAGE = "memory image"
+
+
+def is_memory(man: dict) -> bool:
+    """Whether an ingest was a memory image (RAM capture or process dump)."""
+    return man.get("evidence_type") == MEMORY_IMAGE or "memory-scan" in man.get("mode", "")
+
+
+def memory_ingests(case: Case) -> list[dict]:
+    """The manifests of the memory images ingested into the case."""
+    return [m for m in case.manifests() if is_memory(m)]
 # Small app records copied into the case; slot files and models stay where they are
 COLLECT_KINDS = ("app_log", "cli_history", "sqlite_db", "sqlite_wal", "lmstudio_json")
 
@@ -34,6 +46,8 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
         raise SystemExit("folders are not ingested: give a session (slot) file, or a disk or memory image")
     if inside(case.root, src) or (src.is_file() and inside(src, case.root)):
         raise SystemExit("the case folder must not be inside the evidence (or the evidence in the case)")
+    if evidence_type == MEMORY_IMAGE:
+        mem_scan = True  # also find header-less token arrays and chat text
     case.create_if_missing(first_name, last_name)
     label, d = case.new_ingest_dir()
     man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True,
@@ -81,8 +95,9 @@ def cmd_ingest(a) -> int:
     options = {"min_run": a.min_run, "vocab_size": a.vocab_size}
     if a.anchor_token:
         options["anchors"] = {t: "user-supplied" for t in a.anchor_token}
-    man = ingest(a.input, case, image=a.image, verify=a.verify, first_name=first, last_name=last,
-                 mem_scan=a.mem_scan, no_db=a.no_db, scan_options=options)
+    man = ingest(a.input, case, image=a.image or a.memory, verify=a.verify, first_name=first,
+                 last_name=last, mem_scan=a.mem_scan, no_db=a.no_db, scan_options=options,
+                 evidence_type=MEMORY_IMAGE if a.memory else None)
     acquire._print_summary(man)
     print(f"\ncase: {case.root.name}  ({case.root})")
     print(f"manifest: {case.root / 'ingest' / man['ingest'] / 'manifest.json'}")
@@ -191,8 +206,10 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
     """
     case.require()
     todo = [it for it in case.items() if it["kind"] in SLOT_KINDS and (not items or it["id"] in items)]
-    if not todo:
-        raise SystemExit("no slot or session items in this case" + (" with those ids" if items else ""))
+    mems = [m for m in memory_ingests(case) if not items or f"{m['ingest']}-memory" in items]
+    if not todo and not mems:
+        raise SystemExit("no slot or session items and no memory image in this case"
+                         + (" with those ids" if items else ""))
 
     import recovery  # noqa: F401  (puts poc/src on sys.path)
     import recovery.fingerprint
@@ -253,9 +270,75 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
                      "e1": res.get("e1", {}).get("status"), "e2": res.get("e2", {}).get("status"),
                      "model": (res.get("model") or {}).get("path"), "hash_verified": ok,
                      "disagree": cmp_.get("disagree"), "output_sha256": sha256_file(out)})
+    for man in mems:
+        echo(f"{man['ingest']}-memory  scanning the memory image for header-less KV rows and token "
+             "arrays (memkv; large images take a while) ...")
+        res = recover_memory(case, man, candidates, cache)
+        echo(_memory_line(res))
+        out = case.root / "memory" / f"{man['ingest']}.json"
+        done.append({"item": f"{man['ingest']}-memory", "status": res["status"],
+                     "error": res.get("error"), "model": (res.get("model") or {}).get("path"),
+                     "hash_verified": res["hash_verified"], "found": res.get("found"),
+                     "output_sha256": sha256_file(out)})
     case.log("recover", {"candidates": candidates, "method": method,
                          "allow_same_model": allow_same_model, "items": done})
     return done
+
+
+def recover_memory(case: Case, man: dict, candidates: list[str], cache: str | None) -> dict:
+    """Run memkv on one ingested memory image: header-less layer-0 V rows (E2) and token-ID arrays (E1).
+
+    The image's hash is re-checked first. memkv is run with each candidate model; the one that
+    matches the most KV cells and token arrays is kept (the others are listed with their counts).
+    Saves <case>/memory/<ingest>.json and one .txt transcript per recovered conversation.
+    """
+    from tokentrail import memkv
+
+    src = man["input"]
+    res = {"ingest": man["ingest"], "input": src, "input_sha256": man.get("input_sha256"),
+           "recovered_utc": utc_now(), "tool_version": VERSION, "hash_verified": False}
+    try:
+        got = sha256_file(src)
+        res["hash_verified"] = got == man.get("input_sha256")
+        if not res["hash_verified"]:
+            raise RuntimeError(f"hash check failed ({got}); evidence changed since ingest")
+        tried = []
+        for path in candidates:
+            try:
+                r = memkv.analyze_memory(src, path, cache=cache)
+            except Exception as e:
+                tried.append({"path": path, "error": f"{type(e).__name__}: {e}"})
+                continue
+            f = r["found"]
+            tried.append({"path": path, "found": f, "score": f["kv_v_cells"] + f["token_runs"], "result": r})
+        usable = [t for t in tried if "result" in t]
+        if not usable:
+            raise RuntimeError("; ".join(f"{os.path.basename(t['path'])}: {t['error']}" for t in tried))
+        best = max(usable, key=lambda t: t["score"])
+        r = best["result"]
+        res.update(status="ok", model=r["model"], found=r["found"], not_found=r["not_found"],
+                   layouts_checked=r["layouts_checked"], e2_sessions=r["e2_sessions"],
+                   e1_token_runs=r["e1_token_runs"], chat_texts=r["chat_texts"],
+                   headered_slots=r["headered_slots"], cross_check=r["cross_check"],
+                   candidates=[{k: t.get(k) for k in ("path", "found", "error")} for t in tried])
+    except Exception as e:
+        res.update(status="failed", error=f"{type(e).__name__}: {e}")
+    d = case.root / "memory"
+    write_json(d / f"{man['ingest']}.json", res)
+    for s in res.get("e2_sessions", []) + [t for t in res.get("e1_token_runs", []) if t.get("status") == "ok"]:
+        (d / f"{man['ingest']}-{s['id']}.txt").write_text(s["text"], encoding="utf-8")
+    return res
+
+
+def _memory_line(res: dict) -> str:
+    """One console line for a memory image."""
+    label = f"{res['ingest']}-memory"
+    if res["status"] != "ok":
+        return f"{label:20s} failed  {res['error']}"
+    f = res["found"]
+    return (f"{label:20s} ok      E2 (KV rows) {f['kv_v_sessions']} conversation(s), {f['kv_v_cells']} cells | "
+            f"E1 (token arrays) {f['token_runs']} | chat text {f['chat_text_fragments']} | "
+            f"model {os.path.basename(res['model']['path'])}")
 
 
 def _line(res: dict) -> str:
@@ -427,6 +510,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--examiner", help="examiner full name, instead of --first-name/--last-name")
     p.add_argument("--no-verify", dest="verify", action="store_false",
                    help="skip re-hashing a file input after acquisition")
+    p.add_argument("--memory", action="store_true",
+                   help="the input is a memory image: carve, scan for token arrays and chat text, and "
+                   "let recover run memkv on it")
     p.add_argument("--mem-scan", action="store_true",
                    help="memory image or process dump: also find token arrays and chat text")
     p.add_argument("--vocab-size", type=int, default=262_144,
