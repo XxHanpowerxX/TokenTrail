@@ -1,4 +1,4 @@
-"""Interactive main menu (tokentrail.exe without arguments): ingest, recover, report."""
+"""Interactive main menu (tokentrail.exe without arguments): ingest, recover, report, cases."""
 
 import os
 import sys
@@ -7,11 +7,21 @@ import webbrowser
 from pathlib import Path
 
 from tokentrail import VERSION
+from tokentrail import case as _case
 from tokentrail.case import CASES, Case, exists, list_cases, resolve, safe_name
 
 LINE = "-" * 64
-EVIDENCE = [("Session file", "file", False), ("Disk image", "file", True),
-            ("Memory image", "file", True)]
+# (label, accepted file formats, carve it as an image, file-picker filter). Formats are recognised by
+# content, not by extension: a llama.cpp slot/session file starts with "ggsq"/"ggsn", an image is raw bytes.
+EVIDENCE = [
+    ("Session file", ".bin (llama.cpp slot or session file, any name: ggsq/ggsn header)", False,
+     [("llama.cpp slot/session file", "*.bin *.slot *.session"), ("All files", "*.*")]),
+    ("Disk image", ".img, .dd, .raw, .001 (raw/dd image, uncompressed; convert E01 first)", True,
+     [("Raw disk image", "*.img *.dd *.raw *.001 *.bin"), ("All files", "*.*")]),
+    ("Memory image", ".raw, .mem, .dmp, .vmem, .bin (raw RAM capture or full process dump)", True,
+     [("Raw memory image", "*.raw *.mem *.dmp *.vmem *.bin *.lime"), ("All files", "*.*")]),
+]
+GGUF = [("GGUF model", "*.gguf"), ("All files", "*.*")]
 
 
 def ask(prompt: str, default: str = "") -> str:
@@ -102,11 +112,13 @@ def do_ingest() -> None:
     """1. Ingest: evidence type, path, examiner, case name; prints case and SHA-256."""
     from tokentrail.cli import ingest
 
-    t = choose("What kind of evidence?", [e[0] for e in EVIDENCE])
+    t = choose("What kind of evidence?", [f"{e[0]}: {e[1]}" for e in EVIDENCE])
     if t is None:
         return
-    label, kind, image = EVIDENCE[t]
-    src = ask_path(kind, label.lower())
+    label, formats, image, types = EVIDENCE[t]
+    kind = "file"
+    print(f"\n{label}: {formats}")
+    src = ask_path(kind, label.lower(), types)
     if src is None:
         return
     print("\nThe evidence is opened read-only: TokenTrail never writes to it.")
@@ -157,25 +169,13 @@ def do_recover() -> None:
     found = models_in_case(case)
     print("\nThe tool checks which model file made each session and refuses one that did not.")
     if found:
-        print("Model files found in the evidence (always checked):")
+        print("Model files found in the evidence are checked as well:")
         for f in found:
             print(f"  - {f}")
-    i = choose("Which model file(s) should be checked as well?",
-               ["A model file (.gguf)", "A folder of model files",
-                *(["Only the ones found in the evidence"] if found else [])])
-    if i is None:
+    p = ask_path("file", "model file (.gguf)", GGUF)
+    if p is None:
         return
-    models = []
-    if i == 0:
-        p = ask_path("file", "model file (.gguf)", [("GGUF model", "*.gguf")])
-        if p is None:
-            return
-        models = [str(p)]
-    elif i == 1:
-        p = ask_path("folder", "folder of model files")
-        if p is None:
-            return
-        models = [str(p)]
+    models = [str(p)]
     print("\nRecovering. E1 reads the saved word list (tokens[]); E2 reads only layer 0 of the KV cache."
           "\nThey are separate methods: each runs where its data is there, and they are compared where"
           "\nboth work. The first E2 for a model builds a table from it (about 30 s).\n")
@@ -211,12 +211,55 @@ def do_report() -> None:
         webbrowser.open(out.as_uri())
 
 
+def do_cases() -> None:
+    """4. View existing cases, and delete one."""
+    while True:
+        names = list_cases()
+        if not names:
+            print(f"\nNo cases in {CASES}.")
+            return
+        print(f"\nCases in {CASES}:")
+        info = [_case.summary(Case(resolve(n))) for n in names]
+        for i, c in enumerate(info, 1):
+            report = "report written" if c["report"] else "no report yet"
+            print(f"  {i}. {c['case_id']}  |  {c['examiner']}  |  opened {c['created_utc']}  |  "
+                  f"{len(c['evidence'])} evidence, {c['sessions']} session(s), {c['recovered']} recovered, "
+                  f"{report}  |  {c['size'] / 2**20:,.1f} MB")
+        i = choose("Choose a case to see its details or delete it:", names)
+        if i is None:
+            return
+        c = info[i]
+        print(f"\n{LINE}\n Case:      {c['case_id']}\n Folder:    {c['path']}\n Examiner:  {c['examiner']}"
+              f"\n Opened:    {c['created_utc']}\n Sessions:  {c['sessions']} found, {c['recovered']} recovered"
+              f"\n Report:    {c['report'] or 'not generated yet'}")
+        for e in c["evidence"]:
+            print(f"   {e['ingest']}  {e['input']}\n        SHA-256 {e['sha256'] or '-'}")
+        print(LINE)
+        a = choose(f"What do you want to do with '{c['case_id']}'?",
+                   ["Open its report in the browser", "Delete this case"],
+                   back="Back to the list")
+        if a == 0:
+            if c["report"]:
+                webbrowser.open(Path(c["report"]).as_uri())
+            else:
+                print("  No report yet: use 3. Generate report.")
+        elif a == 1:
+            print(f"\nThis deletes the case folder {c['path']}: its manifests, carved copies, recovered"
+                  "\ntranscripts, report and activity log. The evidence itself is not touched.")
+            if ask(f"Type the case name ({c['case_id']}) to confirm, or press Enter to cancel: ") != c["case_id"]:
+                print("  Not deleted.")
+                continue
+            _case.delete(Case(resolve(names[i])))
+            print(f"  Deleted {c['case_id']}. A record of it was added to "
+                  f"{Path(c['path']).parent / 'deleted_cases.jsonl'}.")
+
+
 def run() -> int:
     """Main menu loop."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     actions = [("Ingest evidence", do_ingest), ("Recover conversations", do_recover),
-               ("Generate report", do_report)]
+               ("Generate report", do_report), ("View or delete existing cases", do_cases)]
     print(f"{LINE}\n TokenTrail {VERSION}: recovery of local LLM conversations\n Cases folder: {CASES}\n{LINE}")
     while True:
         i = choose("Main menu", [a[0] for a in actions], back="Exit")

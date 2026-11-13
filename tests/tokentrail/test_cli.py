@@ -247,6 +247,51 @@ class Pipeline(unittest.TestCase):
         )
         self.assertIn(f"SHA-256:   {extract.sha256_file(self.slot)}", out.getvalue())
 
+    def menu(self, answers, cases):
+        """Run the menu with these answers, cases under `cases`; return what it printed."""
+        it = iter(answers)
+        with (
+            mock.patch.object(case_mod, "CASES", cases),
+            mock.patch("builtins.input", lambda _: next(it)),
+            mock.patch("webbrowser.open"),
+        ):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(menu.run(), 0)
+        return out.getvalue()
+
+    def test_menu_shows_the_formats_each_evidence_type_accepts(self):
+        out = self.menu(["1", "0", "0"], self.case.parent / "cases")
+        for s in (
+            "Session file: .bin",
+            "Disk image: .img, .dd, .raw",
+            "Memory image: .raw, .mem, .dmp",
+        ):
+            self.assertIn(s, out)
+
+    def test_menu_recover_asks_straight_for_the_model_path(self):
+        cases = self.case.parent / "cases"
+        self.menu(["1", "1", str(self.slot), "Ada", "Lovelace", "", "0"], cases)
+        out = self.menu(["2", "1", str(self.ev / "model.gguf"), "0"], cases)
+        self.assertNotIn("Which model file(s) should be checked", out)
+        self.assertIn("1 of 1 session(s) recovered", out)
+
+    def test_menu_lists_cases_and_deletes_one_after_confirmation(self):
+        cases = self.case.parent / "cases"
+        self.menu(["1", "1", str(self.slot), "Ada", "Lovelace", "", "0"], cases)
+        self.menu(["1", "1", str(self.slot), "Ada", "Lovelace", "", "0"], cases)
+        out = self.menu(["4", "1", "2", "wrong", "0", "0"], cases)  # wrong name: not deleted
+        self.assertIn("case01  |  Ada Lovelace", out)
+        self.assertIn("Not deleted.", out)
+        self.assertTrue((cases / "case01").exists())
+        out = self.menu(["4", "1", "2", "case01", "0", "0"], cases)
+        self.assertIn("Deleted case01", out)
+        self.assertEqual(sorted(p.name for p in cases.iterdir() if p.is_dir()), ["case02"])
+        rec = json.loads((cases / "deleted_cases.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual((rec["case_id"], rec["examiner"]), ("case01", "Ada Lovelace"))
+        self.assertEqual(rec["evidence"][0]["sha256"], extract.sha256_file(self.slot))
+        self.assertTrue(self.slot.exists())  # the evidence is never touched
+
     def test_a_folder_is_not_ingested(self):
         with self.assertRaisesRegex(SystemExit, "folders are not ingested"):
             run("ingest", str(self.ev), "--case", str(self.case))
