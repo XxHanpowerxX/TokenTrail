@@ -27,8 +27,6 @@ def is_memory(man: dict) -> bool:
 def memory_ingests(case: Case) -> list[dict]:
     """The manifests of the memory images ingested into the case."""
     return [m for m in case.manifests() if is_memory(m)]
-# Small app records copied into the case; slot files and models stay where they are
-COLLECT_KINDS = ("app_log", "cli_history", "sqlite_db", "sqlite_wal", "lmstudio_json")
 
 
 # --------------------------------------------------------------------------- ingest
@@ -51,13 +49,13 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     case.create_if_missing(first_name, last_name)
     label, d = case.new_ingest_dir()
     man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True,
-                          mem_scan=mem_scan, skip_db=no_db, collect_kinds=COLLECT_KINDS,
+                          mem_scan=mem_scan, skip_db=no_db,
+                          collect_kinds=(),  # evidence is hashed in place, never copied into the case
                           **(scan_options or {}))
     for it in man["items"]:
         it["id"] = f"{label}-{it['id']}"
-        for key in ("carved_path", "collected_path"):
-            if it[key]:
-                it[key] = os.path.relpath(it[key], case.root).replace(os.sep, "/")
+        if it["carved_path"]:
+            it["carved_path"] = os.path.relpath(it["carved_path"], case.root).replace(os.sep, "/")
     for it in man["items"]:
         if it["kind"] == "llama_slot" and it["carved_path"]:
             it["exact_length"] = it["extraction"]["slot_end"] is not None
