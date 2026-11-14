@@ -112,6 +112,8 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(slot["sha256"], extract.sha256_file(self.slot))
         self.assertEqual(slot["extraction"]["token_format"], "server_tokens_v1")
         self.assertEqual(slot["extraction"]["n_tokens"], len(CONV))
+        self.assertIsNone(items["sqlite_db"]["collected_path"])  # hashed in place, not copied
+        self.assertEqual(list(self.case.glob("ingest/*/carved/*")), [])
 
     def test_recover_e1_transcript_starts_with_system_and_report_is_written(self):
         self.ingest_files("c1.slot", "model.gguf")
