@@ -305,7 +305,8 @@ def recover_memory(case: Case, man: dict, candidates: list[str], cache: str | No
         tried = []
         for path in candidates:
             try:
-                r = memkv.analyze_memory(src, path, cache=cache)
+                r = memkv.analyze_memory(src, path, cache=cache, dump_sha256=got,
+                                         progress=memkv.console_progress(print))
             except Exception as e:
                 tried.append({"path": path, "error": f"{type(e).__name__}: {e}"})
                 continue
