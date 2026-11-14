@@ -42,6 +42,8 @@ DEFAULT_MIN_TOKEN_RUN = 16
 F16_MATCH_TOL = 5e-4
 Q8_0_MATCH_TOL = 5e-3
 SUB_DIM = 16
+KEY_DIMS = 8           # leading values of a row that form its lookup key
+VERIFY_BATCH = 4096    # candidate rows compared with the full table at a time (bounds memory)
 
 @dataclass
 class KVBlock:
@@ -159,6 +161,196 @@ def _q8_0_candidates(chunk: memoryview, phase: int, kv_dim: int, d_max: float) -
     return [phase + int(c) * 2 for c in cands[ok_rows]]
 
 
+# ---------------------------------------------------------------------------------------------
+# Lookup prefilter. Real memory holds hundreds of MB of other 16-bit tensors (every layer's KV
+# cache, weights, scratch buffers) in which almost every byte offset passes the cheap shape checks
+# above. Comparing each of those with the whole table is what made a full RAM image take days.
+# A stored layer-0 row equals its table row within match_tol * |row|, so its first KEY_DIMS values,
+# binned on a grid wider than that tolerance, give a key the table also has. The table is indexed
+# once (rows near a bin edge under both bins), and every offset of a chunk is keyed and looked up in
+# one vectorised pass; only the few offsets whose key is in the table go on to the full comparison.
+# ---------------------------------------------------------------------------------------------
+@dataclass
+class PrefixIndex:
+    """Sorted lookup keys of a table's rows, and the grid step used to bin them."""
+
+    step: float
+    keys: np.ndarray  # sorted unique uint64
+    dims: int
+    bitmap: np.ndarray | None = None  # bool[2**HASH_BITS]: hash of every key; a fast first test
+
+
+HASH_BITS = 26
+_HASH_MUL = np.uint64(0x9E3779B97F4A7C15)
+
+
+def _hash(key: np.ndarray) -> np.ndarray:
+    """Spread a key's bits over HASH_BITS (Fibonacci hashing)."""
+    return ((key * _HASH_MUL) >> np.uint64(64 - HASH_BITS)).astype(np.int64)
+
+
+def _lookup(idx: "PrefixIndex", key: np.ndarray) -> np.ndarray:
+    """Indices of the keys that are in the index: bitmap test first, binary search on the rest."""
+    maybe = np.flatnonzero(idx.bitmap[_hash(key)]) if idx.bitmap is not None else np.arange(len(key))
+    if not len(maybe):
+        return maybe
+    k = key[maybe]
+    pos = np.minimum(np.searchsorted(idx.keys, k), len(idx.keys) - 1)
+    return maybe[idx.keys[pos] == k]
+
+
+def _bin_keys(vals: np.ndarray, step: float) -> np.ndarray:
+    """Pack the bins of each row's leading values (rows of `vals`, shape (n, dims)) into uint64."""
+    b = np.floor(np.nan_to_num(vals, nan=1e30, posinf=1e30, neginf=-1e30) / step)
+    b = (np.clip(b, -128, 127) + 128).astype(np.uint64)
+    key = np.zeros(len(vals), dtype=np.uint64)
+    for d in range(vals.shape[1]):
+        key |= b[:, d] << np.uint64(8 * d)
+    return key
+
+
+Q8_CODE_TOL = 2.0   # the engine's and the table's 8-bit codes differ by at most this (rounding)
+Q8_CODE_STEP = 8.0  # bin width for 8-bit codes
+
+
+def _q8_codes(rows: np.ndarray, dims: int) -> np.ndarray:
+    """The 8-bit codes of the first `dims` values of each row's first Q8_0 block (rows dequantised)."""
+    blk = rows[:, :32]
+    d = np.abs(blk).max(axis=1, keepdims=True) / 127.0
+    return np.round(np.divide(blk[:, :dims], d, out=np.zeros_like(blk[:, :dims]), where=d > 0))
+
+
+def prefix_index(table, match_tol: float, q8: bool = False) -> PrefixIndex:
+    """Index `table`'s rows by the bins of their first KEY_DIMS values (cached on the table).
+
+    F16: the values themselves, binned on a grid 3x the per-row tolerance match_tol * |row|.
+    Q8_0 (`q8`): the first block's 8-bit codes, which the engine reproduces to within a rounding
+    step; values are too coarse a key there (the Q8_0 tolerance is wide), codes are not.
+    """
+    cached = getattr(table, "_memkv_prefix", None)
+    if cached is not None and cached[0] == (match_tol, q8):
+        return cached[1]
+    rows = np.asarray(table.rows, dtype=np.float64)
+    dims = min(KEY_DIMS, rows.shape[1])
+    if q8:
+        lead = _q8_codes(rows, dims)
+        tol = np.full(len(rows), Q8_CODE_TOL)
+        step = Q8_CODE_STEP
+    else:
+        lead = rows[:, :dims]
+        tol = match_tol * np.sqrt(np.asarray(table.row_norm2, dtype=np.float64))  # per-row tolerance
+        step = 3.0 * float(tol.max()) if float(tol.max()) > 0 else 1.0  # a window spans <= 2 bins
+    b = np.floor(lead / step)
+    frac = lead / step - b
+    edge = tol[:, None] + 1e-9 * step  # a value exactly tol from a bin edge is indexed under both
+    alt = np.where(frac * step <= edge, b - 1, np.where((1 - frac) * step <= edge, b + 1, np.nan))
+    bins = [b]
+    alts = [alt]
+    for d in range(dims):  # a row near a bin edge is indexed under both bins of that value
+        new_b, new_a = [], []
+        for bb, aa in zip(bins, alts):
+            m = ~np.isnan(aa[:, d])
+            if m.any():
+                nb = bb[m].copy()
+                nb[:, d] = aa[m, d]
+                new_b.append(nb)
+                new_a.append(aa[m])
+        bins += new_b
+        alts += new_a
+    allb = np.concatenate(bins)
+    keys = np.unique(_bin_keys(allb * step + step / 2, step))
+    bitmap = np.zeros(1 << HASH_BITS, dtype=bool)
+    with np.errstate(over="ignore"):
+        bitmap[_hash(keys)] = True
+    idx = PrefixIndex(step=step, keys=keys, dims=dims, bitmap=bitmap)
+    try:
+        table._memkv_prefix = ((match_tol, q8), idx)
+    except AttributeError:
+        pass
+    return idx
+
+
+def _in_index(idx: PrefixIndex, lead: np.ndarray) -> np.ndarray:
+    """Boolean mask: rows of `lead` (n, idx.dims) whose key is in the index."""
+    if not len(lead):
+        return np.zeros(0, dtype=bool)
+    out = np.zeros(len(lead), dtype=bool)
+    out[_lookup(idx, _bin_keys(lead, idx.step))] = True
+    return out
+
+
+def _f16_candidates_indexed(
+    chunk: memoryview, phase: int, kv_dim: int, n2_min: float, n2_max: float, idx: PrefixIndex
+) -> list[int]:
+    """`_f16_candidates`, but only at offsets whose first values are in the table's index."""
+    n_u16 = (len(chunk) - phase) // 2
+    if n_u16 < kv_dim:
+        return []
+    u = np.frombuffer(chunk[phase : phase + n_u16 * 2], dtype=np.uint16)
+    fin = (u & 0x7C00) != 0x7C00
+    x32 = np.where(fin, u, 0).view(np.float16).astype(np.float32)
+    m = n_u16 - kv_dim + 1
+    # bins of every value once, then each offset's key from shifted views (same packing as _bin_keys)
+    b = np.floor(np.where(fin, x32, np.float32(1e30)) / np.float32(idx.step))
+    b = (np.clip(b, -128, 127) + 128).astype(np.uint64)
+    key = b[:m].copy()
+    for d in range(1, idx.dims):
+        key |= b[d : d + m] << np.uint64(8 * d)
+    cand = _lookup(idx, key)
+    if not len(cand):
+        return []
+    # the shape checks of _f16_candidates, evaluated only at the offsets that passed the lookup
+    nz = (u & 0x7FFF) != 0
+    cs_bad = np.concatenate(([0], np.cumsum(~fin, dtype=np.int64)))
+    cs_nz = np.concatenate(([0], np.cumsum(nz, dtype=np.int64)))
+    cs_n2 = np.concatenate(([0.0], np.cumsum(x32.astype(np.float64) ** 2)))
+    bad = cs_bad[cand + kv_dim] - cs_bad[cand]
+    cnt_nz = cs_nz[cand + kv_dim] - cs_nz[cand]
+    n2 = cs_n2[cand + kv_dim] - cs_n2[cand]
+    ok = (bad == 0) & (cnt_nz >= max(1, kv_dim // 4)) & (n2 >= n2_min) & (n2 <= n2_max)
+    return [phase + int(i) * 2 for i in cand[ok]]
+
+
+def _q8_0_candidates_indexed(
+    chunk: memoryview, phase: int, kv_dim: int, d_max: float, idx: PrefixIndex
+) -> list[int]:
+    """`_q8_0_candidates`, with the table lookup on the first dequantised values done before the
+    per-block max|q| check (which builds a large index array per candidate)."""
+    nb = kv_dim // 32
+    n_u16 = (len(chunk) - phase) // 2
+    m_cands = n_u16 - 17 * nb + 1
+    if m_cands <= 0:
+        return []
+    sub = chunk[phase : phase + n_u16 * 2]
+    u = np.frombuffer(sub, dtype=np.uint16)
+    fin_pos = ((u & 0x7C00) != 0x7C00) & ((u & 0x8000) == 0)
+    d_safe = np.where(fin_pos, u, 0).view(np.float16).astype(np.float32)
+    d_ok = fin_pos & (d_safe <= d_max)
+    d_nz = fin_pos & (d_safe > 0)
+    valid = d_ok[:m_cands].copy()
+    any_nz = d_nz[:m_cands].copy()
+    for b in range(1, nb):
+        sl = slice(17 * b, 17 * b + m_cands)
+        valid &= d_ok[sl]
+        any_nz |= d_nz[sl]
+    cands = np.flatnonzero(valid & any_nz)
+    if not len(cands):
+        return []
+    raw_u8 = np.frombuffer(sub, dtype=np.uint8)
+    # lookup on the first block's first 8-bit codes (see prefix_index)
+    q0 = raw_u8[cands[:, None] * 2 + 2 + np.arange(idx.dims)].view(np.int8).astype(np.float32)
+    cands = cands[_in_index(idx, q0)]
+    if not len(cands):
+        return []
+    offsets = cands[:, None] * 2 + np.arange(nb, dtype=np.int64)[None, :] * 34
+    d_vals = d_safe[cands[:, None] + np.arange(nb, dtype=np.int64)[None, :] * 17]
+    qs_idx = offsets[:, :, None] + (2 + np.arange(32, dtype=np.int64))[None, None, :]
+    qs = raw_u8[qs_idx].view(np.int8)
+    max_q = np.abs(qs.astype(np.int16)).max(axis=2)
+    ok_rows = np.all((d_vals == 0) | (max_q >= 125), axis=1)
+    return [phase + int(c) * 2 for c in cands[ok_rows]]
+
+
 def _min_rel_errors(table, q: np.ndarray, match_tol: float, batch: int = 256) -> np.ndarray:
     """Return min distance / ||row|| to `table.rows` for each query row, with prefix pruning."""
     m = len(q)
@@ -168,10 +360,17 @@ def _min_rel_errors(table, q: np.ndarray, match_tol: float, batch: int = 256) ->
     qnorm2 = qnorm * qnorm
 
     use_sub = table.rows.shape[1] > SUB_DIM
-    if use_sub:
-        sub_t = np.ascontiguousarray(table.rows[:, :SUB_DIM].T)
-        sub_norm2 = (sub_t * sub_t).sum(0)
-    full_t = np.ascontiguousarray(table.rows.T)
+    if use_sub:  # the small prefix is copied once per table and cached; the full table is a view
+        cached = getattr(table, "_memkv_sub", None)
+        if cached is None:
+            sub_t = np.ascontiguousarray(table.rows[:, :SUB_DIM].T)
+            cached = (sub_t, (sub_t * sub_t).sum(0))
+            try:
+                table._memkv_sub = cached
+            except AttributeError:
+                pass
+        sub_t, sub_norm2 = cached
+    full_t = table.rows.T  # BLAS multiplies by a transposed view without copying 1+ GB each call
 
     for a in range(0, m, batch):
         b = min(a + batch, m)
@@ -268,8 +467,12 @@ def _scan_layout(
     n_rot_v: int,
     kv_dim: int,
     min_cells: int,
+    progress=None,
 ) -> list[KVBlock]:
-    """Scan mapped dump for runs of contiguous layer-0 V rows of one `(v_type, n_rot_v)` layout."""
+    """Scan mapped dump for runs of contiguous layer-0 V rows of one `(v_type, n_rot_v)` layout.
+
+    `progress(done_bytes, total_bytes)`, if given, is called after each chunk.
+    """
     if v_type == "F16":
         row_bytes = kv_dim * 2
         decoder = _decode_f16
@@ -290,43 +493,49 @@ def _scan_layout(
     n2_max = float(table.row_norm2.max()) * 1.04
     d_max = float(np.abs(table.rows).max()) / 127.0 * 1.25
 
+    idx = prefix_index(table, match_tol, q8=v_type == "Q8_0")
     blocks: list[KVBlock] = []
     covered: list[tuple[int, int]] = []
     step = CHUNK_BYTES
     overlap = max(0, row_bytes - 2)
 
-    for chunk_start in range(0, file_size, step):
-        chunk_end = min(file_size, chunk_start + step + overlap)
-        if chunk_end - chunk_start < row_bytes:
-            break
-        chunk = memoryview(mm)[chunk_start:chunk_end]
-        cand_rel: list[int] = []
-        for phase in (0, 1):
-            if v_type == "F16":
-                cand_rel.extend(_f16_candidates(chunk, phase, kv_dim, n2_min, n2_max))
-            else:
-                cand_rel.extend(_q8_0_candidates(chunk, phase, kv_dim, d_max))
-        if not cand_rel:
-            continue
+    def is_covered(o: int) -> bool:
+        return any(a <= o < b for a, b in covered)
 
-        cand_abs = sorted({chunk_start + r for r in cand_rel})
-        cand_abs = [o for o in cand_abs if not any(a <= o < b for a, b in covered)]
-        if not cand_abs:
-            continue
-
-        raw_batch = b"".join(bytes(mm[o : o + row_bytes]) for o in cand_abs)
-        rows = decoder(raw_batch, len(cand_abs), kv_dim)
-        errs = _min_rel_errors(table, rows, match_tol)
-        hits = [cand_abs[i] for i in np.flatnonzero(errs <= match_tol)]
-        for hit_off in hits:
-            if any(a <= hit_off < b for a, b in covered):
-                continue
-            s_off, e_off, run_rows, run_errs = _expand_run(
-                mm, file_size, hit_off, row_bytes, kv_dim, decoder, table, match_tol
-            )
-            covered.append((s_off, e_off))
-            if len(run_rows) >= min_cells:
-                blocks.append(KVBlock(s_off, e_off, v_type, n_rot_v, row_bytes, run_rows, run_errs))
+    with np.errstate(all="ignore"):  # memory bytes read as numbers include NaN/inf: they never match
+        for chunk_start in range(0, file_size, step):
+            chunk_end = min(file_size, chunk_start + step + overlap)
+            if chunk_end - chunk_start < row_bytes:
+                break
+            chunk = memoryview(mm)[chunk_start:chunk_end]
+            cand_rel: list[int] = []
+            for phase in (0, 1):
+                if v_type == "F16":
+                    cand_rel.extend(_f16_candidates_indexed(chunk, phase, kv_dim, n2_min, n2_max, idx))
+                else:
+                    cand_rel.extend(_q8_0_candidates_indexed(chunk, phase, kv_dim, d_max, idx))
+            cand_abs = sorted({chunk_start + r for r in cand_rel})
+            cand_abs = [o for o in cand_abs if not is_covered(o)]
+            for a in range(0, len(cand_abs), VERIFY_BATCH):  # bounded memory in dense regions
+                batch = [o for o in cand_abs[a : a + VERIFY_BATCH] if not is_covered(o)]
+                if not batch:
+                    continue
+                raw_batch = b"".join(bytes(mm[o : o + row_bytes]) for o in batch)
+                rows = decoder(raw_batch, len(batch), kv_dim)
+                errs = _min_rel_errors(table, rows, match_tol)
+                for hit_off in (batch[i] for i in np.flatnonzero(errs <= match_tol)):
+                    if is_covered(hit_off):
+                        continue
+                    s_off, e_off, run_rows, run_errs = _expand_run(
+                        mm, file_size, hit_off, row_bytes, kv_dim, decoder, table, match_tol
+                    )
+                    covered.append((s_off, e_off))
+                    if len(run_rows) >= min_cells:
+                        blocks.append(
+                            KVBlock(s_off, e_off, v_type, n_rot_v, row_bytes, run_rows, run_errs)
+                        )
+            if progress is not None:
+                progress(min(chunk_start + step, file_size), file_size)
 
     return blocks
 
@@ -346,8 +555,11 @@ def scan_kv_blocks(
     tables,
     *,
     min_cells: int = DEFAULT_MIN_KV_CELLS,
+    progress=None,
 ) -> tuple[list[KVBlock], list[str]]:
     """Scan a RAM / process dump for contiguous layer-0 V-row blocks matching `m`.
+
+    `progress(stage, done_bytes, total_bytes)`, if given, reports each layout's scan.
 
     Checks non-transposed F16 (`n_rot_v=0`) and, when `kv_dim % 32 == 0`, Hadamard-rotated Q8_0.
     Returns `(blocks, checked_layouts)`.
@@ -369,7 +581,11 @@ def scan_kv_blocks(
         try:
             for vt, nr in layouts:
                 table = tables.for_cache(vt, nr)
-                blocks.extend(_scan_layout(mm, size, table, vt, nr, kv_dim, min_cells))
+                cb = None
+                if progress is not None:
+                    def cb(done, total, _vt=vt):
+                        progress(f"working memory ({_vt})", done, total)
+                blocks.extend(_scan_layout(mm, size, table, vt, nr, kv_dim, min_cells, cb))
         finally:
             mm.close()
     blocks.sort(key=lambda b: (b.start, b.v_type))
@@ -688,8 +904,13 @@ def analyze_memory(
     min_kv_cells: int = DEFAULT_MIN_KV_CELLS,
     max_gap_cells: int = DEFAULT_MAX_GAP_CELLS,
     min_token_run: int = DEFAULT_MIN_TOKEN_RUN,
+    dump_sha256: str | None = None,
+    progress=None,
 ) -> dict[str, Any]:
     """Run best-effort RAM recovery on one memory dump file against one GGUF model.
+
+    `dump_sha256`: the dump's SHA-256 if the caller already has it (saves reading it again).
+    `progress(stage, done, total)`: called as the scan moves through the dump.
 
     Scans for:
       - Layer-0 V-row blocks -> grouped into sessions -> recovered with E2
@@ -712,7 +933,12 @@ def analyze_memory(
         raise FileNotFoundError(f"model file not found: {mp}")
 
     dump_size = dp.stat().st_size
-    dump_sha = sha256_file(str(dp))
+    say = progress or (lambda *a: None)
+    if dump_sha256:
+        dump_sha = dump_sha256
+    else:
+        say("hashing the memory image", 0, dump_size)
+        dump_sha = sha256_file(str(dp))
     m = Model(str(mp))
     m_sha = sha256_file(str(mp))
 
@@ -722,8 +948,10 @@ def analyze_memory(
     e2_error: str | None = None
     blocks_found = 0
     try:
+        if tables is None:
+            say("building or loading the model's table", 0, 1)
         tbl = tables if tables is not None else load_tables(m, cache or tables_path(m_sha), m_sha)
-        blocks, layouts_checked = scan_kv_blocks(dp, m, tbl, min_cells=min_kv_cells)
+        blocks, layouts_checked = scan_kv_blocks(dp, m, tbl, min_cells=min_kv_cells, progress=progress)
         blocks_found = len(blocks)
         grouped = group_kv_sessions(blocks, max_gap_cells=max_gap_cells)
         for idx, sess in enumerate(grouped):
@@ -735,6 +963,7 @@ def analyze_memory(
 
     # 2. Direct token-ID arrays + E1 recovery
     e1_sessions: list[dict] = []
+    say("word lists (token arrays)", 0, dump_size)
     runs = scan_model_token_runs(dp, m, min_run=min_token_run)
     for idx, run in enumerate(runs):
         e1_res = recover_token_run(m, run["tokens"], width=run["width"], stride=run["stride"])
@@ -755,6 +984,7 @@ def analyze_memory(
     chat_texts: list[dict] = []
     headered_slots: list[dict] = []
     if dump_size > 0:
+        say("chat text and session headers", 0, dump_size)
         with open(dp, "rb") as f:
             mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
             try:
@@ -846,6 +1076,7 @@ def analyze_memory_path(
     min_kv_cells: int = DEFAULT_MIN_KV_CELLS,
     max_gap_cells: int = DEFAULT_MAX_GAP_CELLS,
     min_token_run: int = DEFAULT_MIN_TOKEN_RUN,
+    progress=None,
 ) -> list[dict[str, Any]]:
     """Run `analyze_memory` on a dump file/folder against a GGUF file or folder of GGUFs."""
     from recovery.fingerprint import model_files
@@ -867,6 +1098,7 @@ def analyze_memory_path(
                     min_kv_cells=min_kv_cells,
                     max_gap_cells=max_gap_cells,
                     min_token_run=min_token_run,
+                    progress=progress,
                 )
             )
     if out_dir is not None:
@@ -883,6 +1115,30 @@ def analyze_memory_path(
                 if s.get("status") == "ok":
                     (out / f"{prefix}{s['id']}.e1.txt").write_text(s["text"], encoding="utf-8")
     return results
+
+
+def console_progress(write=None, every: float = 0.05):
+    """Return a progress(stage, done, total) callback that prints each stage at every `every` step."""
+    import time
+
+    write = write or (lambda line: print(line, file=sys.stderr, flush=True))
+    state = {"stage": None, "next": 0.0, "t0": time.time()}
+
+    def cb(stage: str, done: int, total: int) -> None:
+        if stage != state["stage"]:
+            state.update(stage=stage, next=0.0, t0=time.time())
+            if total <= 1:
+                write(f"  {stage} ...")
+                return
+        if total <= 1:
+            return
+        frac = done / total
+        if frac + 1e-9 >= state["next"]:
+            mins = (time.time() - state["t0"]) / 60
+            write(f"  {stage}: {done / 2**30:,.2f} of {total / 2**30:,.2f} GB ({frac:.0%}, {mins:.1f} min)")
+            state["next"] = frac + every
+
+    return cb
 
 
 def format_report(results: list[dict[str, Any]]) -> str:
@@ -952,6 +1208,7 @@ def main(argv: list[str] | None = None) -> int:
         min_kv_cells=args.min_kv_cells,
         max_gap_cells=args.max_gap_cells,
         min_token_run=args.min_token_run,
+        progress=console_progress(),
     )
     if args.json:
         args.json.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
