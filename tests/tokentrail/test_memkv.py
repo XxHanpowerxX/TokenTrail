@@ -131,6 +131,55 @@ class MemKVTests(unittest.TestCase):
         self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
         self.assertEqual(sess["turns"][2]["text"], " answer")
 
+    def test_rows_hidden_in_dense_f16_data_are_found_and_the_rest_is_skipped(self):
+        """Real memory holds MB of other 16-bit tensors in which nearly every offset passes the
+        cheap shape checks. The prefix lookup must keep only offsets whose leading values are in
+        the table, so a dense region costs no full comparisons and the real run is still found."""
+        tbl = self.tables.for_cache("F16", 0)
+        rows = tbl.rows[tbl.row_of[CONV]].astype(np.float32)
+        noisy = rows * (1 + np.random.default_rng(5).uniform(-1e-4, 1e-4, rows.shape))
+        scale = float(np.abs(tbl.rows).mean())
+        rng = np.random.default_rng(4)
+        dense = (rng.standard_normal(1 << 19) * scale).astype(np.float16).tobytes()  # 1 MB
+        dump = self.root / "ram_dense.dmp"
+        dump.write_bytes(dense + b"\x07" + noisy.astype(np.float16).tobytes() + dense)
+
+        cand = memkv._f16_candidates(memoryview(dense), 0, rows.shape[1], 0.0, float("inf"))
+        idx = memkv.prefix_index(tbl, memkv.F16_MATCH_TOL)
+        kept = memkv._f16_candidates_indexed(
+            memoryview(dense), 0, rows.shape[1], 0.0, float("inf"), idx
+        )
+        self.assertGreater(len(cand), 100_000)  # the old filter keeps nearly every offset
+        self.assertLess(len(kept), 50)  # the lookup keeps almost none
+
+        seen = []
+        res = memkv.analyze_memory(
+            dump, self.model_path, tables=self.tables, progress=lambda *a: seen.append(a)
+        )
+        self.assertEqual(res["found"]["kv_v_sessions"], 1)
+        sess = res["e2_sessions"][0]
+        self.assertEqual((sess["offset"], sess["cells_read"]), (len(dense) + 1, len(CONV)))
+        self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
+        stages = {a[0] for a in seen}
+        self.assertIn("working memory (F16)", stages)
+        self.assertIn("hashing the memory image", stages)
+
+    def test_prefix_index_keeps_every_table_row(self):
+        """Every table row, off by up to the tolerance its key allows, must still be found."""
+        tbl = self.tables.for_cache("F16", 0)
+        idx = memkv.prefix_index(tbl, memkv.F16_MATCH_TOL)
+        lead = tbl.rows[:, : idx.dims]
+        norm = np.sqrt(tbl.row_norm2)[:, None]
+        for sign in (-1, 0, 1):
+            nudged = lead + sign * 0.999 * memkv.F16_MATCH_TOL * norm
+            self.assertTrue(memkv._in_index(idx, nudged).all(), ("F16", sign))
+        tbl = self.tables.for_cache("Q8_0", 64)
+        idx = memkv.prefix_index(tbl, memkv.Q8_0_MATCH_TOL, q8=True)
+        codes = memkv._q8_codes(tbl.rows, idx.dims)
+        for shift in (-2, -1, 0, 1, 2):  # rounding differences between engine and table
+            nudged = np.clip(codes + shift, -127, 127)
+            self.assertTrue(memkv._in_index(idx, nudged).all(), ("Q8_0", shift))
+
     def test_q8_0_v_rows_grouped_with_gap_and_deduped(self):
         from gguf import GGMLQuantizationType
         from gguf.quants import quantize
