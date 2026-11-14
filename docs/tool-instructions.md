@@ -351,6 +351,12 @@ its SHA-256 covers the header and token block. `carved_sha256` covers the carved
 
 - E2 is validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793 (its table can be built
   for Q2_K-Q6_K and Q8_0 weights). Its thresholds are per model; see `recovery/README.md`.
+- E2, the model check and the K check compute layer 0 for the Qwen3 architecture only. For a model of
+  another architecture (for example Llama 3) whose shape fits the slot, the tool runs E1 alone, marks
+  the model "not checked" and says so in the report.
+- E1 reads GPT-2-style and SentencePiece vocabularies. It splits roles for ChatML (Qwen) and Llama 3
+  chats; another chat format is kept as one block of text with no roles, and E1 notes that. Other
+  architectures are tested on synthetic slots only (a Llama 3.2 3B slot, and tiny test models).
 - E2 reads llama-server slot files (`ggsq` version 4). Session files (`ggsn`) are recovered from their
   token IDs only.
 - Memory images: carving finds slot structures by their header; memkv finds header-less layer-0 V rows
