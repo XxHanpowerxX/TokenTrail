@@ -192,6 +192,13 @@ Report (3) → "Recovered from memory images"
 
 ```
 I01-memory  scanning the memory image for header-less KV rows and token arrays (memkv; large images take a while) ...
+  building or loading the model's table ...
+  working memory (F16): 0.00 of 8.00 GB (0%, 0.0 min)
+  working memory (F16): 0.40 of 8.00 GB (5%, 0.6 min)
+  ...
+  working memory (Q8_0): 8.00 of 8.00 GB (100%, 9.8 min)
+  word lists (token arrays): ...
+  chat text and session headers: ...
 I01-memory           ok      E2 (KV rows) 1 conversation(s), 1138 cells | E1 (token arrays) 2 | chat text 5 | model Qwen3-8B-Q4_K_M.gguf
 ```
 
@@ -204,7 +211,15 @@ I01-memory           ok      E2 (KV rows) 1 conversation(s), 1138 cells | E1 (to
 - Results: `memory\I01.json` and one `.txt` per conversation in the case folder, the activity log, and the
   report's **Recovered from memory images** section (what was and was not found, each conversation with
   its byte offset, cache type, gaps and verdicts, the E1/E2 match, and chat-text fragments).
-- It reads the whole image against the table, so it takes a while on a large image (minutes to hours).
+- **Progress** is printed for each stage, every 5%, with the time so far. The image is hashed once (at the
+  hash check) and not again inside memkv.
+- **Speed:** real memory holds hundreds of MB of other 16-bit data (every layer's KV cache, weights,
+  scratch buffers) that looks like layer-0 rows at almost every byte. memkv first looks up each
+  position's leading values (F16) or 8-bit codes (Q8_0) in an index of the model's table, so only
+  positions that could really be a layer-0 row reach the full comparison. On a test image with dense
+  16-bit regions the F16 scan ran at about 1.5 minutes per GB; expect roughly 10–40 minutes for an
+  8 GB image in total, more on a slow disk. The first run also builds the model's table (minutes for 8B,
+  then cached in `work\engine_tables\`).
 - Best-effort: nothing is found if the cache was on the GPU, if V was stored transposed (flash attention
   off), or if the conversation was already cleared from RAM. E2 is validated only on Qwen3-4B.
 
