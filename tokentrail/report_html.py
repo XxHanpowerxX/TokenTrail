@@ -226,7 +226,8 @@ def _method(r: dict, k: str) -> str:
         return f"{html.escape(x['status'])}: {html.escape(x.get('error', ''))}{cut}"
     n_msg = sum(1 for t in x["turns"] if t["role"] in ("user", "assistant"))
     if k == "e1":
-        return f"✔ {x['n_tokens']} tokens, {n_msg} message(s){cut}"
+        note = f" <span class='tag'>{html.escape(x['note'])}</span>" if x.get("note") else ""
+        return f"✔ {x['n_tokens']} tokens, {n_msg} message(s){cut}{note}"
     unsure = _uncertain(x["turns"])
     cells = f"{x['cells_read']} of {x['cells_total']} cells" if x.get("truncated") else f"{x['cells']} cells"
     return f"✔ {cells}, {n_msg} message(s), {unsure} uncertain word(s){cut}"

@@ -27,8 +27,6 @@ def is_memory(man: dict) -> bool:
 def memory_ingests(case: Case) -> list[dict]:
     """The manifests of the memory images ingested into the case."""
     return [m for m in case.manifests() if is_memory(m)]
-# Small app records copied into the case; slot files and models stay where they are
-COLLECT_KINDS = ("app_log", "cli_history", "sqlite_db", "sqlite_wal", "lmstudio_json")
 
 
 # --------------------------------------------------------------------------- ingest
@@ -51,13 +49,13 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     case.create_if_missing(first_name, last_name)
     label, d = case.new_ingest_dir()
     man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True,
-                          mem_scan=mem_scan, skip_db=no_db, collect_kinds=COLLECT_KINDS,
+                          mem_scan=mem_scan, skip_db=no_db,
+                          collect_kinds=(),  # evidence is hashed in place, never copied into the case
                           **(scan_options or {}))
     for it in man["items"]:
         it["id"] = f"{label}-{it['id']}"
-        for key in ("carved_path", "collected_path"):
-            if it[key]:
-                it[key] = os.path.relpath(it[key], case.root).replace(os.sep, "/")
+        if it["carved_path"]:
+            it["carved_path"] = os.path.relpath(it["carved_path"], case.root).replace(os.sep, "/")
     for it in man["items"]:
         if it["kind"] == "llama_slot" and it["carved_path"]:
             it["exact_length"] = it["extraction"]["slot_end"] is not None
@@ -164,7 +162,17 @@ def check_model(slot: Path, candidates: list[str], allow_same_model: bool) -> di
         fp, kv_only = fingerprint(str(slot), candidates), False
         try:
             best, warning = select(fp, allow_same_model)
-        except NoModelMatch:  # tokens[] may be edited: name the model from the KV cache alone
+        except NoModelMatch:
+            other = other_architecture(fp["shape"], candidates)
+            if other:  # tokens[] fits a file whose layer 0 E2 cannot compute: run E1 only
+                path, why = other
+                rec = record(fp)
+                for c in rec["candidates"]:  # not the PoC's "maths is for qwen3" refusal
+                    if c["path"] == path:
+                        c.update(label="not checked", reason=why)
+                return dict(rec, path=path, label="not checked", e1_only=True, reason=why,
+                            warning=f"model not checked: {why}. Only E1 (tokens[]) was run.")
+            # tokens[] may be edited: name the model from the KV cache alone
             fp, kv_only = fingerprint(str(slot), candidates, use_tokens=False), True
             best, warning = select(fp, allow_same_model)
     except NoModelMatch as e:
@@ -176,9 +184,100 @@ def check_model(slot: Path, candidates: list[str], allow_same_model: bool) -> di
             err = NoModelMatch(f"the model check cannot read this slot ({why}); give the one model file")
             err.record = {"label": "not checked", "reason": why, "candidates": []}
             raise err from None
-        return {"path": candidates[0], "label": "not checked", "verified": False,
-                "warning": f"model not checked: {why}", "reason": why, "candidates": []}
+        import gguf
+
+        arch = gguf.GGUFReader(candidates[0]).fields["general.architecture"].contents()
+        e1_only = arch != "qwen3"  # tt_common.Model cannot load it: the vocabulary alone, E1 only
+        return {"path": candidates[0], "label": "not checked", "verified": False, "e1_only": e1_only,
+                "warning": f"model not checked: {why}" + (". Only E1 (tokens[]) was run." if e1_only else ""),
+                "reason": why, "candidates": []}
     return record(fp, best, warning, kv_only)
+
+
+def other_architecture(shape: dict, candidates: list[str]) -> tuple[str, str] | None:
+    """Return the first file that fits the slot's shape but is not Qwen3, and why E2 skips it.
+
+    None if a Qwen3 file fits too: then the slot may be Qwen3's with tokens[] edited, and the
+    model check must go on to its KV-only retry rather than decode with another vocabulary.
+    """
+    import gguf
+    from recovery.fingerprint import model_shape, shape_mismatch
+
+    fits = []
+    for path in candidates:
+        try:
+            r = gguf.GGUFReader(path)
+            if not shape_mismatch(shape, model_shape(r)):
+                fits.append((path, r.fields["general.architecture"].contents()))
+        # unreadable, half-downloaded, or no single attention head count (Mamba, RWKV, some
+        # hybrids): not this file
+        except (ValueError, KeyError, TypeError, OSError):
+            continue
+    if not fits or any(arch == "qwen3" for _, arch in fits):
+        return None
+    path, arch = fits[0]
+    return path, (f"E2 and the model check support the Qwen3 architecture only; "
+                  f"{os.path.basename(path)} is {arch}")
+
+
+def vocab_model(path: str):
+    """The GGUF's vocabulary alone (what E1 needs), for an architecture tt_common.Model refuses.
+
+    tt_common decodes GPT-2 byte-level pieces. A SentencePiece vocabulary ("▁" for a space,
+    "<0x0A>" for a byte) is rewritten into that form, so the same decoding works unchanged.
+    """
+    import re
+    from types import SimpleNamespace
+
+    import gguf
+    from tt_common import _U2B, TT_BYTE, TT_NORMAL
+
+    f = gguf.GGUFReader(path).fields
+    toks, tt = f["tokenizer.ggml.tokens"], f.get("tokenizer.ggml.token_type")
+    vocab = [bytes(toks.parts[i]).decode("utf-8") for i in toks.data]  # as tt_common.Model reads it
+    types = [int(tt.parts[i][0]) for i in tt.data] if tt else None
+    kind = f["tokenizer.ggml.model"].contents() if "tokenizer.ggml.model" in f else "gpt2"
+    if kind == "llama":  # SentencePiece
+        b2u = {b: u for u, b in _U2B.items()}
+
+        def gpt2(piece):
+            byte = re.fullmatch(r"<0x([0-9A-Fa-f]{2})>", piece)
+            raw = bytes([int(byte[1], 16)]) if byte else piece.replace("▁", " ").encode()
+            return "".join(b2u[b] for b in raw)
+
+        vocab = [gpt2(s) if types is None or types[i] in (TT_NORMAL, TT_BYTE) else s
+                 for i, s in enumerate(vocab)]
+    elif kind != "gpt2":
+        raise ValueError(f"E1 decodes GPT-2 and SentencePiece vocabularies; this file's is {kind}")
+    return SimpleNamespace(path=path, arch=f["general.architecture"].contents(), vocab=vocab,
+                           n_vocab=len(vocab), tok_id={s: i for i, s in enumerate(vocab)},
+                           token_type=types)
+
+
+def split_llama3(m, ids: list[int]) -> list[dict]:
+    """Llama 3 turns: <|start_header_id|>ROLE<|end_header_id|>, the text, <|eot_id|>.
+
+    Same output as tt_common.split_chatml; text outside any turn becomes a role-None turn.
+    """
+    from tt_common import detok
+
+    start, head, eot = (m.tok_id[t] for t in ("<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>"))
+    turns, i, n = [], 0, len(ids)
+    while i < n:
+        if ids[i] != start:  # outside a turn (<|begin_of_text|>, stray text): up to the next turn
+            j = next((k for k in range(i, n) if ids[k] == start), n)
+            if detok(m, ids[i:j], show_special=False).strip():
+                turns.append({"role": None, "text": detok(m, ids[i:j]), "start": i, "end": j, "closed": False})
+            i = j
+            continue
+        h = next((k for k in range(i + 1, n) if ids[k] == head), n)
+        e = next((k for k in range(h + 1, n) if ids[k] in (eot, start)), n)  # a new turn ends a cut one
+        closed = e < n and ids[e] == eot
+        turns.append({"role": detok(m, ids[i + 1:h]).strip(),
+                      "text": detok(m, ids[h + 1:e]).removeprefix("\n\n"),
+                      "start": i, "end": e + 1 if closed else e, "closed": closed})
+        i = e + 1 if closed else e
+    return turns
 
 
 def model_shape(m) -> dict:
@@ -240,11 +339,16 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
             if not ok:
                 raise RuntimeError(f"hash check failed ({got}); evidence changed since ingest")
             fp = check_model(path, candidates, allow_same_model)
-            m, sha = model(fp["path"])
-            res["model"] = {"path": fp["path"], "sha256": sha, "shape": model_shape(m), "check": fp}
+            if fp.get("e1_only"):  # an architecture the layer-0 maths does not cover: vocabulary only
+                m, sha = vocab_model(fp["path"]), sha256_file(fp["path"])
+                shape = {"file": os.path.basename(m.path), "architecture": m.arch, "n_vocab": m.n_vocab}
+            else:
+                m, sha = model(fp["path"])
+                shape = model_shape(m)
+            res["model"] = {"path": fp["path"], "sha256": sha, "shape": shape, "check": fp}
             if method in ("both", "e1"):
                 res["e1"] = run_e1(m, path)
-            if method in ("both", "e2"):
+            if method in ("both", "e2") and not fp.get("e1_only"):
                 res["e2"] = run_e2(m, sha, path, cache, fp["label"] == "exact_file")
             e1, e2 = res.get("e1", {}), res.get("e2", {})
             if e1.get("status") == "ok" and e2.get("status") == "ok":
@@ -375,7 +479,15 @@ def run_e1(m, path: Path) -> dict:
         bad = [t for t in ids if not 0 <= t < m.n_vocab]
         if bad:
             return dict(out, status="failed", error=f"{len(bad)} token ids outside the vocabulary")
-        turns = transcript(m, ids)
+        if "<|im_start|>" in m.tok_id:  # ChatML (Qwen)
+            turns = transcript(m, ids)
+        elif "<|start_header_id|>" in m.tok_id:  # Llama 3
+            turns = split_llama3(m, ids)
+        else:  # another chat format: keep every word, as one turn with no role
+            from tt_common import detok
+
+            turns = [{"role": None, "text": detok(m, ids), "start": 0, "end": len(ids), "closed": False}]
+            out["note"] = "chat format not recognised (only ChatML and Llama 3): roles are not split"
         return dict(out, status="ok", ids=ids, turns=turns, text=render(turns))
     except Exception as e:
         return {"status": "failed", "error": f"{type(e).__name__}: {e}"}

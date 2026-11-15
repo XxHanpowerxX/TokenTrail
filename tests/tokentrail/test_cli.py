@@ -27,10 +27,10 @@ S, E, NL = 0, 1, 5
 CONV = [S, 2, NL, 6, E, NL, S, 3, NL, 6, 7, E, NL, S, 4, NL, 8, E]  # system, user, assistant
 
 
-def write_gguf(path: Path) -> None:
+def write_gguf(path: Path, arch="qwen3", vocab=VOCAB, types=TYPES, tokenizer="gpt2") -> None:
     import gguf
 
-    w = gguf.GGUFWriter(str(path), "qwen3")
+    w = gguf.GGUFWriter(str(path), arch)
     w.add_block_count(1)
     w.add_embedding_length(8)
     w.add_head_count(2)
@@ -38,10 +38,10 @@ def write_gguf(path: Path) -> None:
     w.add_key_length(4)
     w.add_layer_norm_rms_eps(1e-6)
     w.add_rope_freq_base(1e6)
-    w.add_tokenizer_model("gpt2")
-    w.add_token_list(VOCAB)
-    w.add_token_types(TYPES)
-    w.add_tensor("token_embd.weight", np.ones((len(VOCAB), 8), np.float32))
+    w.add_tokenizer_model(tokenizer)
+    w.add_token_list(vocab)
+    w.add_token_types(types)
+    w.add_tensor("token_embd.weight", np.ones((len(vocab), 8), np.float32))
     w.add_tensor("blk.0.attn_k.weight", np.ones((4, 8), np.float32))
     w.add_tensor("blk.0.attn_v.weight", np.ones((4, 8), np.float32))
     w.write_header_to_file()
@@ -112,6 +112,8 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(slot["sha256"], extract.sha256_file(self.slot))
         self.assertEqual(slot["extraction"]["token_format"], "server_tokens_v1")
         self.assertEqual(slot["extraction"]["n_tokens"], len(CONV))
+        self.assertIsNone(items["sqlite_db"]["collected_path"])  # hashed in place, not copied
+        self.assertEqual(list(self.case.glob("ingest/*/carved/*")), [])
 
     def test_recover_e1_transcript_starts_with_system_and_report_is_written(self):
         self.ingest_files("c1.slot", "model.gguf")
@@ -603,6 +605,77 @@ class E2(SlotCase):
         self.assertEqual((self.case / slot["carved_path"]).read_bytes(), a)
         model = str(self.ev / "model.gguf")
         self.assertEqual(run("recover", "--case", str(self.case), "--model", model)[0], 0)
+
+
+class OtherArchitecture(unittest.TestCase):
+    """A slot from an architecture E2 does not cover (Llama here, as the example): E2 and the model
+    check compute Qwen3's layer 0 only, so E1 runs alone, with a warning."""
+
+    VOCAB = ["<|begin_of_text|>", "<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>",
+             "system", "user", "assistant", "ĊĊ", "Hi", "Ġthere", "Ok"]  # fmt: skip
+    CONV = [0, 1, 4, 2, 7, 8, 3, 1, 5, 2, 7, 8, 9, 3, 1, 6, 2, 7, 10, 3]
+
+    def recover(self, qwen_too: bool = False, session: bool = False) -> dict:
+        """Ingest a Llama slot (or session file) and recover it against llama.gguf, plus a Qwen3
+        file of its shape with qwen_too."""
+        t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(t.cleanup)
+        self.addCleanup(gc.collect)  # GGUF readers' memory maps hold the files open on Windows
+        ev, case = Path(t.name) / "evidence", Path(t.name) / "case"
+        ev.mkdir()
+        write_gguf(ev / "llama.gguf", "llama", self.VOCAB, [3, 3, 3, 3] + [1] * 7)
+        if qwen_too:
+            write_gguf(ev / "qwen.gguf", "qwen3", VOCAB + ["a", "b"], TYPES + [1, 1])
+        if session:  # ggsn: tokens[] only, which the model check cannot read
+            extract._build_synthetic(ev / "c1.slot", extract.MAGIC_GGSN, 1, self.CONV)
+        else:
+            V = np.ones((len(self.VOCAB), 4))
+            write_slot(ev / "c1.slot", server_words(self.CONV), self.CONV, V, n_layer=1)
+        run("ingest", str(ev / "c1.slot"), "--case", str(case), "--examiner", "A B")
+        model = ev if qwen_too else ev / "llama.gguf"
+        run("recover", "--case", str(case), "--model", str(model))
+        (res,) = Case(case).recovered()
+        return res
+
+    def test_e1_recovers_a_slot_from_another_architecture_and_e2_is_skipped(self):
+        for session in (False, True):
+            res = self.recover(session=session)
+            self.assertEqual(
+                [(x["role"], x["text"]) for x in res["e1"]["turns"]],
+                [("system", "Hi"), ("user", "Hi there"), ("assistant", "Ok")],
+                session,
+            )
+            self.assertNotIn("e2", res)
+            self.assertTrue(res["model"]["check"]["e1_only"])
+            self.assertIn("Only E1", res["model"]["check"]["warning"])
+
+    def test_a_sentencepiece_vocabulary_and_an_unknown_chat_format_keep_every_word(self):
+        vocab, conv = ["<s>", "▁Hi", "▁there", "<0x0A>", "Ok"], [0, 1, 2, 3, 4]
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+            ev, case = Path(t) / "evidence", Path(t) / "case"
+            ev.mkdir()
+            write_gguf(ev / "m.gguf", "gemma3", vocab, [3, 1, 1, 6, 1], tokenizer="llama")
+            write_slot(ev / "c1.slot", server_words(conv), conv, np.ones((5, 4)), n_layer=1)
+            run("ingest", str(ev / "c1.slot"), "--case", str(case), "--examiner", "A B")
+            run("recover", "--case", str(case), "--model", str(ev / "m.gguf"))
+            (res,) = Case(case).recovered()
+            run("report", "--case", str(case))
+            page = (case / "case.html").read_text(encoding="utf-8")
+            gc.collect()  # the GGUF reader's memory map holds m.gguf open on Windows
+        self.assertEqual([(x["role"], x["text"]) for x in res["e1"]["turns"]],
+                         [(None, "<s> Hi there\nOk")])  # fmt: skip
+        self.assertIn("roles are not split", page)
+
+    def test_a_qwen3_file_of_the_same_shape_keeps_the_full_model_check(self):
+        def no_match(slot, paths, use_tokens=True):  # the tiny Qwen3 file has no layer-0 weights
+            shape = {"n_layer": 1, "k_width": 4, "v_width": 4, "max_token": 10}
+            cands = [{"path": p, "label": "no_match", "reason": "test"} for p in paths]
+            return {"slot": slot, "shape": shape, "candidates": cands}
+
+        with mock.patch("recovery.fingerprint.fingerprint", no_match):
+            res = self.recover(qwen_too=True)  # could be a Qwen3 slot with tokens[] edited
+        self.assertEqual(res["status"], "failed")
+        self.assertNotIn("e1", res)
 
 
 class ReportSections(SlotCase):
