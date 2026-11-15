@@ -166,7 +166,8 @@ class TestTranscriptSearch(unittest.TestCase):
             "status": "ok",
             "shown": "transcript",
             "turns": [
-                {"role": "user", "text": "find the secret key", "start": 10, "end": 20, "closed": True}
+                {"role": "user", "text": "find the secret key", 
+                "start": 10, "end": 20, "closed": True}
             ],
         }
         rec_dir = self.case.root / "recovered"
@@ -200,7 +201,8 @@ class TestCarvedDataSearch(unittest.TestCase):
         carved_dir.mkdir(parents=True)
         slot_file = carved_dir / "00000.slot.bin"
 
-        # Write slot file: magic(ggsq), version(4), n_tokens(3), tokens: [Hi(6), there(7), password(10)]
+        # Write slot file: 
+        # magic(ggsq), version(4), n_tokens(3), tokens: [Hi(6), there(7), password(10)]
         token_words = [6, 7, 10]
         with open(slot_file, "wb") as f:
             f.write(struct.pack("<III", 0x67677371, 4, len(token_words)))
@@ -322,7 +324,8 @@ class TestUnifiedSearchAndCLI(unittest.TestCase):
             "status": "ok",
             "shown": "e1",
             "turns": [
-                {"role": "user", "text": "transfer confidential files", "start": 5, "end": 15, "closed": True}
+                {"role": "user", "text": "transfer confidential files", "start": 5, 
+                 "end": 15, "closed": True}
             ],
         }
         rec_dir = self.case.root / "recovered"
