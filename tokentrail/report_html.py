@@ -32,31 +32,35 @@ LIMITS = [
     "from file-system records (deleted sessions are found in raw images by signature only).",
 ]
 
-GLOSSARY = [
-    ("Token", "A word or piece of a word. Language models read and write text as tokens."),
-    ("Session / slot file", "A file in which the llama.cpp engine saves a conversation so it can resume "
-     "it later. It holds the tokens of the conversation and the model's working memory for them."),
-    ("KV cache (working memory)", "Numbers the model computes for every token it has read or written. "
-     "They stay in memory while the conversation is open, so they are a trace of the conversation."),
-    ("Context window", "How much of a conversation the model can hold at once. Older parts fall out."),
-    ("Model file (GGUF)", "The language model itself. Needed to turn tokens back into words."),
-    ("SHA-256 hash", "A fingerprint of a file. If a single byte changes, the fingerprint changes, so a "
-     "matching hash shows the evidence was not altered."),
-    ("tokens[]", "The list of word numbers (token IDs) at the start of a session file. E1 reads it."),
-    ("Layer 0", "The first of the model's many processing stages. Its memory entries depend only on "
-     "the word and its position, which is why E2 can work out the word from them."),
-    ("Confident / ambiguous / duplicate", "How sure E2 is of a word: one possible word, several possible "
-     "words, or words whose memory entries are identical and cannot be told apart."),
-    ("Model check (fingerprint)", "Recomputing a sample of a session's memory entries from a model file to "
-     "confirm that this exact file produced the session. The gap measures how far apart the two are."),
-    ("Carved", "Found inside a disk or memory image by recognising the start of a session file, rather "
-     "than as a normal file. This also finds deleted sessions that were not yet overwritten."),
+GLOSSARY = [  # (term, description), shown as the report's "Glossary terms" table
+    ("Session (slot) file", "File in which llama.cpp saves a chat: tokens[] plus the KV cache for it."),
+    ("Token / tokens[]", "A word or word piece. tokens[] is the list of token IDs at the start of a session file."),
+    ("KV cache (working memory)", "Numbers the model computes for every token; a trace of the conversation."),
+    ("Layer 0", "The model's first stage; its KV entries depend only on the word and its position."),
+    ("E1", "Reads the token IDs (tokens[], or a word list found in RAM) and looks each up in the model's "
+     "vocabulary. Exact, but reads an edited list as edited."),
+    ("E2", "Ignores tokens[]; works out each word from layer 0 of the KV cache with a table computed from the "
+     "model file. Works on damaged files and edited tokens[]."),
+    ("E1 vs E2", "Where both work they are compared word by word; a difference means tokens[] was changed."),
+    ("Confident / ambiguous / duplicate", "E2's verdict per word: one possible word, several, or words with "
+     "identical KV entries that cannot be told apart."),
+    ("Model check (fingerprint)", "Recomputes part of a session's KV cache from a model file to confirm the "
+     "exact file made it; the gap is how far apart they are."),
+    ("Memory image / memkv", "A RAM capture; memkv finds KV rows and word lists a running engine keeps there "
+     "without a session-file header."),
+    ("Model file (GGUF)", "The language model; needed to turn token IDs and KV entries back into words."),
+    ("Carved", "Found inside a disk or memory image by its signature, including deleted session files."),
+    ("Context window", "How much of a chat the model holds at once; older parts fall out."),
+    ("SHA-256", "A file's fingerprint; any changed byte changes it, so a match shows the evidence is unchanged."),
 ]
 
 METHOD = {
     "e1": ("E1, read from the saved word list", "exact"),
     "e2": ("E2, rebuilt from the model's working memory", "uncertain words are marked"),
+    "mem-e1": ("E1, decoded from a word list found in RAM", "exact"),
 }
+CHAT_ROLES = ("system", "user", "assistant")
+SPECIAL = re.compile(r"<\|[^|<>]{1,40}\|>")
 ROLE = {"system": "System instructions", "user": "User", "assistant": "Assistant", None: "Unattributed text"}
 
 
@@ -102,6 +106,37 @@ def _is_prefix(a: list[dict], b: list[dict]) -> bool:
     return last["role"] == other["role"] and other["text"].strip().startswith(last["text"].strip())
 
 
+def memory_conversations(memory: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Split the word lists memkv decoded from RAM (mem-tok-*) into conversations and the rest.
+
+    A word list is a conversation when it has at least one system, user or assistant turn with text:
+    the chat template's role markers do not appear by chance in unrelated number arrays. Each
+    conversation becomes a record like a recovered slot (merged with the others into conversations);
+    a leading fragment that is only template markers (e.g. "<|im_end|>") is dropped. The rest is
+    returned as is, to be shown as found.
+    """
+    convs, other = [], []
+    for res in memory:
+        if res.get("status") != "ok":
+            continue
+        for run in res.get("e1_token_runs", []):
+            if run.get("status") != "ok":
+                continue
+            turns = [dict(t) for t in run["turns"]]
+            real = any(t.get("role") in CHAT_ROLES and t.get("text", "").strip() for t in turns)
+            entry = {"item": f"{res['ingest']}-{run['id']}", "offset": run["offset"],
+                     "n_tokens": run.get("n_tokens"), "input": res["input"], "text": run["text"]}
+            if not real:
+                other.append(entry)
+                continue
+            while turns and turns[0].get("role") not in CHAT_ROLES and not SPECIAL.sub(
+                    "", turns[0].get("text", "")).strip():
+                turns.pop(0)
+            convs.append(dict(entry, status="ok", shown="mem-e1", turns=turns, model=res["model"],
+                              from_memory=True))
+    return convs, other
+
+
 def merge(recovered: list[dict]) -> list[dict]:
     """Group recovered slots into conversations; each keeps its longest version and its sources."""
     ok = [r for r in recovered if r.get("status") == "ok"]
@@ -127,13 +162,9 @@ def build(case: Case, search: dict | None = None) -> dict:
     intact, broken = case.verify_log()
     recovered = case.recovered()
     items = case.items()
-    convs = merge(recovered)
-    timeline = []  # file-system times of the items found as files (carved items have none)
-    for it in items:
-        for k, what in (("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened")):
-            if it.get(k) is not None:
-                timeline.append((it[k], it["id"], it["source"], what))
-    timeline.sort()
+    memory = case.memory_results()
+    mem_convs, mem_other = memory_conversations(memory)
+    convs = merge(recovered + mem_convs)
     actions = case.actions()
     bad_manifests = []  # ingests whose manifest is gone or differs from the hash logged when it was written
     for a in actions:
@@ -148,8 +179,8 @@ def build(case: Case, search: dict | None = None) -> dict:
             "log_entries": len(actions), "log_last_sha256": case._last_line_sha(),
             "bad_manifests": bad_manifests,
             "actions": actions, "ingests": case.manifests(), "items": items,
-            "recovered": recovered, "conversations": convs, "timeline": timeline, "search": search,
-            "memory": case.memory_results()}
+            "recovered": recovered, "conversations": convs, "search": search,
+            "memory": memory, "memory_conversations": mem_convs, "memory_other": mem_other}
 
 
 # --------------------------------------------------------------------------- render
@@ -184,9 +215,15 @@ def _conversation(n: int, c: dict) -> str:
     how, note = METHOD[base["shown"]]
     roles = [t["role"] for t in c["turns"]]
     nu, na = roles.count("user"), roles.count("assistant")
+    def where(s_):
+        if s_.get("from_memory"):
+            return f"{html.escape(s_['item'])} (RAM, byte 0x{s_['offset']:X})"
+        return html.escape(s_["item"])
+
+    kind = "copies in memory images" if all(s_.get("from_memory") for s_ in srcs) else "saved session(s)"
     head = (f"<h3>Conversation {n}</h3><p class='meta'>{nu} user message{'s' * (nu != 1)}, "
             f"{na} assistant repl{'ies' if na != 1 else 'y'}. {how} ({note}). Found in "
-            f"{len(srcs)} saved session(s): {', '.join(html.escape(s['item']) for s in srcs)}. "
+            f"{len(srcs)} {kind}: {', '.join(where(s_) for s_ in srcs)}. "
             f"Model: {html.escape(os.path.basename(base['model']['path']))}.</p>")
     for src in srcs:
         cc = src.get("comparison") or {}
@@ -214,6 +251,21 @@ def _conversation(n: int, c: dict) -> str:
         alt = (f"<details><summary>The same session recovered by the other method: {METHOD[other][0]}"
                f"</summary><div class='text'>{_text(base[other]['text'])}</div></details>")
     return f"<section class='conv'>{head}{''.join(rows)}{alt}</section>"
+
+
+def _other_word_lists(other: list[dict]) -> str:
+    """Word lists decoded from RAM that are not recognisable as a conversation, shown as found."""
+    if not other:
+        return ""
+    e = html.escape
+    rows = "".join(
+        f"<details><summary>{e(o['item'])}: {o['n_tokens']} tokens at byte 0x{o['offset']:X} of "
+        f"{e(os.path.basename(o['input']))}</summary><div class='text'>{_text(o['text'])}</div></details>"
+        for o in other)
+    return (f"<h3>Other word lists found in RAM ({len(other)}, not recognised as a conversation)</h3>"
+            "<p class='muted'>These number arrays matched the shape of a word list but contain no chat "
+            "roles (system, user, assistant); decoded with the model's vocabulary they are shown as found. "
+            "Most are unrelated data that happens to look like token IDs.</p>" + rows)
 
 
 def _method(r: dict, k: str) -> str:
@@ -334,7 +386,7 @@ def _model_check(r: dict) -> str:
     return "".join(out)
 
 
-def _memory(res: dict) -> str:
+def _memory(res: dict, conv_of: dict | None = None) -> str:
     """One memory image's memkv result: what was found and not found, and each rebuilt conversation."""
     e = html.escape
     head = f"<h3>{e(res['ingest'])}: <code>{e(os.path.basename(res['input']))}</code></h3>"
@@ -369,12 +421,18 @@ def _memory(res: dict) -> str:
                    f"0x{s_['offset']:X}–0x{s_['end_offset']:X} · {e(s_['cache_type'])} cache · {s_['cells_read']} cells "
                    f"in {len(s_['blocks'])} block(s), {len(s_['gaps'])} gap(s), {len(s_['copies'])} other cop(ies) in RAM · "
                    f"{conf} · median gap {s_['median_v_gap']:.2e}</p><div class='text'>{_text(s_['text'])}</div>")
-    for t in res.get("e1_token_runs", []):
-        if t.get("status") != "ok":
-            continue
-        out.append(f"<h4>{e(t['id'])}: E1, decoded from a word list in RAM</h4><p class='meta'>At byte "
-                   f"0x{t['offset']:X}–0x{t['end_offset']:X} · {e(t['token_format'])} · {t['n_tokens']} tokens · "
-                   f"{len(t['copies'])} other cop(ies) in RAM</p><div class='text'>{_text(t['text'])}</div>")
+    runs = [t for t in res.get("e1_token_runs", []) if t.get("status") == "ok"]
+    if runs:  # the text itself is in "Fully reconstructed conversations" (or its other word lists)
+        conv_of = conv_of or {}
+        rows = []
+        for t in runs:
+            n = conv_of.get(f"{res['ingest']}-{t['id']}")
+            shown = f"Conversation {n}" if n else "other word lists (not a conversation)"
+            rows.append(f"<tr><td>{e(t['id'])}</td><td>0x{t['offset']:X}</td><td>{e(t['token_format'])}</td>"
+                        f"<td>{t['n_tokens']}</td><td>{len(t['copies'])}</td><td>{shown}</td></tr>")
+        out.append("<h4>Word lists decoded from RAM (E1)</h4><p class='muted'>Their text is in Fully "
+                   "reconstructed conversations.</p><table><tr><th>Word list</th><th>At byte</th><th>Format</th>"
+                   "<th>Tokens</th><th>Other copies</th><th>Shown under</th></tr>" + "".join(rows) + "</table>")
     if res.get("cross_check"):
         out.append("<p>E1 vs E2 in RAM: " + e("; ".join(
             f"{c['e2_session']} and {c['e1_session']}: {c['match'].replace('_', ' ')}" for c in res["cross_check"]))
@@ -445,8 +503,10 @@ def render(rep: dict) -> str:
         f"{len(slots)} saved conversation session(s) were found"
         + (f", {sum(1 for s in slots if s['discovered_via'] == 'carved')} of them inside a disk or memory image."
            if slots else "."),
-        f"{len(ok)} session(s) were recovered, which together make up <b>{len(convs)} distinct "
-        f"conversation(s)</b>." if rec else "No recovery has been run yet.",
+        (f"<b>{len(convs)} distinct conversation(s)</b> were reconstructed: from {len(ok)} recovered "
+         f"session file(s) and {len(rep['memory_conversations'])} word list(s) found in memory images."
+         if convs else "No conversation has been reconstructed yet." if (rec or rep["memory"])
+         else "No recovery has been run yet."),
     ]
     if unsure:
         summary.append(f"{unsure} word(s) could not be determined with certainty; they are highlighted "
@@ -492,6 +552,7 @@ def render(rep: dict) -> str:
               + (badge(not flagged, f"E1 and E2 agree word for word ({len(checked)} session(s) with both).",
                        f"E1 and E2 disagree in {len(flagged)} session(s).") if checked else ""))
 
+    conv_of = {s_["item"]: i for i, cv in enumerate(convs, 1) for s_ in cv["sources"]}
     conv_html = "".join(_conversation(i, cv) for i, cv in enumerate(convs, 1)) or \
         "<p>No conversation has been recovered yet.</p>"
 
@@ -527,8 +588,6 @@ def render(rep: dict) -> str:
     models = "".join(f"<tr><td><code>{e(p)}</code></td><td><code class='hash'>{e(s)}</code></td></tr>"
                      for p, s in used)
 
-    tl = "".join(f"<tr><td>{_when(t)}</td><td>{e(item)}</td><td><code>{e(src)}</code></td><td>{e(what)}</td></tr>"
-                 for t, item, src, what in rep["timeline"])
     per_session = "".join(_session(r, rep["items"]) for r in rec)
     checks = "".join(_model_check(r) for r in rec)
     acts = "".join(f"<tr><td>{_when(x['utc'])}</td><td>{e(x['action'])}</td><td>{e(x['user'])}@{e(x['host'])}</td>"
@@ -574,26 +633,12 @@ dt {{ font-weight:600 }} dd {{ margin:0 0 8px 0 }}
 <h2>Summary</h2>
 <div class="card"><p>{'</p><p>'.join(summary)}</p><ul class="badges">{badges}</ul></div>
 
-<h2>How was this recovered?</h2>
-<div class="card"><p>Local AI chat programs (here: the llama.cpp engine) can save the conversation they are working
-on to a <i>session file</i>. The file starts with a short header, then <b>tokens[]</b>, the list of words (as
-numbers) in the conversation, then the model's working memory (the <b>KV cache</b>) for every processing layer.
-TokenTrail finds these files in the evidence, also inside disk and memory images, and turns them back into text
-with the same language model that produced them. It uses <b>two separate methods</b>, each reading a different
-copy of the conversation, so either works without the other; where both work, they are compared.</p><ul>
-<li><b>Model check first:</b> the tool confirms which model file made each session by recomputing a sample of its
-memory entries from the file, and refuses a file that did not make it.</li>
-<li><b>{METHOD['e1'][0]}:</b> reads only tokens[] (a few KB at the start of the file) and looks each number up in
-the model's vocabulary. Simple and exact, but it depends on tokens[] being present and untouched: if it is
-missing, E1 has nothing; if it was edited, E1 reads the edit.</li>
-<li><b>{METHOD['e2'][0]}:</b> ignores tokens[]. It reads only the first layer of the working memory (a few percent
-of the file) and works out each word by looking it up in a table computed from the model file; nothing is
-generated by the model. It works on damaged files and when tokens[] is missing or edited. A few words can give
-near-identical memory entries; those are highlighted.</li>
-<li><b>E1 vs E2:</b> where both work, they are compared word by word. A word where they disagree means tokens[] was
-changed after the model read it.</li>
-</ul><p>The evidence is only ever opened for reading, and its fingerprint (SHA-256) is checked before every
-recovery.</p></div>
+<h2>Appendix: examiner activity log</h2>
+<p class="muted">Each entry carries the fingerprint of the entry before it, so any later edit is detected.</p>
+<table><tr><th>Time</th><th>Action</th><th>By</th><th>Previous entry SHA-256</th></tr>{acts}</table>
+
+<h2>Glossary terms</h2>
+<table><tr><th>Item</th><th>Description</th></tr>{''.join(f'<tr><td>{e(k)}</td><td>{e(v)}</td></tr>' for k, v in GLOSSARY)}</table>
 
 {f"<h2>Possible tampering</h2><p>In these sessions E1 (the saved word list, tokens[]) says something different "
    "from E2 (the model's working memory) at the positions below. The working memory is what the model actually processed."
@@ -601,14 +646,16 @@ recovery.</p></div>
 
 <h2>Fully reconstructed conversations</h2>
 <p class="muted">Each conversation is shown once, in order. When the same chat was saved several times, the saves
-are combined; the session(s) each message was found in are shown on its right.</p>
+are combined; the session(s) each message was found in are shown on its right. Conversations found in memory
+images come from word lists in RAM (E1); the copies of one chat are combined the same way.</p>
 {conv_html}
+{_other_word_lists(rep["memory_other"])}
 
 {"<h2>Recovered from memory images</h2><p class='muted'>A running AI keeps the conversation in RAM without a "
  "session-file header: its working memory (layer-0 V rows of the KV cache) and its word list (token IDs). These were "
  "found by scanning the whole memory image against a table computed from the model file (tokentrail/memkv.py). "
  "This is best-effort: with GPU offload the working memory is not in RAM, and only the non-transposed layout "
- "(flash attention on) is read.</p>" + "".join(_memory(m) for m in rep["memory"]) if rep["memory"] else ""}
+ "(flash attention on) is read.</p>" + "".join(_memory(m, conv_of) for m in rep["memory"]) if rep["memory"] else ""}
 
 <h2>Recovered sessions</h2>
 {sess_html}
@@ -636,19 +683,8 @@ same model.</p>
 <h3>Model used for recovery</h3>
 {f"<table><tr><th>Model file</th><th>SHA-256</th></tr>{models}</table>" if models else "<p>None yet.</p>"}
 
-<h2>Timeline</h2>
-<p class="muted">File times (modified, metadata changed, opened) of every item found as a file, from the
-evidence's file system. Items carved out of an image have no file times.</p>
-<table><tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>{tl}</table>
-
 <h2>What this report cannot show</h2>
 <ul>{''.join(f'<li>{e(x)}</li>' for x in LIMITS)}</ul>
 
-<h2>Glossary</h2>
-<dl>{''.join(f'<dt>{e(k)}</dt><dd>{e(v)}</dd>' for k, v in GLOSSARY)}</dl>
-
-<h2>Appendix: examiner activity log</h2>
-<p class="muted">Each entry carries the fingerprint of the entry before it, so any later edit is detected.</p>
-<table><tr><th>Time</th><th>Action</th><th>By</th><th>Previous entry SHA-256</th></tr>{acts}</table>
 </main></body></html>
 """

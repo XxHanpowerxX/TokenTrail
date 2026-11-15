@@ -389,12 +389,89 @@ class Pipeline(unittest.TestCase):
         for s in (
             "Recovered from memory images",
             "mem-kv-00000: E2",
-            "mem-tok-00000: E1",
+            "I01-mem-tok-00000 (RAM, byte 0x2328)",
             "where is the vault key",
             "1 conversation(s) rebuilt",
             "I01-mem-kv-00000",
         ):
             self.assertIn(s, page)
+
+    def test_word_lists_from_ram_become_conversations_and_the_rest_is_shown_as_found(self):
+        def turn(role, text):
+            return {"role": role, "text": text, "start": 0, "end": 1, "closed": True}
+
+        chat = [
+            turn("system", "You are a careful assistant."),
+            turn("user", "Is invoice INV-9 real?"),
+            turn("assistant", "Call the supplier on a known number."),
+        ]
+
+        def fake(dump, model, **kw):
+            res = self.fake_memkv(dump, model)
+            res["e2_sessions"] = []
+            res["e1_token_runs"] = [
+                {
+                    "id": "mem-tok-00000",
+                    "status": "ok",
+                    "offset": 100,
+                    "end_offset": 200,
+                    "token_format": "raw_int32",
+                    "n_tokens": 80,
+                    "copies": [],
+                    "turns": chat,
+                    "text": "full chat",
+                },
+                {
+                    "id": "mem-tok-00001",
+                    "status": "ok",
+                    "offset": 900,
+                    "end_offset": 960,
+                    "token_format": "raw_int32",
+                    "n_tokens": 30,
+                    "copies": [],
+                    "turns": [turn(None, "<|im_end|>")] + chat[:2],
+                    "text": "copy",
+                },  # a later copy
+                {
+                    "id": "mem-tok-00002",
+                    "status": "ok",
+                    "offset": 5000,
+                    "end_offset": 5040,
+                    "token_format": "raw_int32",
+                    "n_tokens": 10,
+                    "copies": [],
+                    "turns": [turn(None, "ыш flipped_error Muslim")],
+                    "text": "ыш flipped_error Muslim",
+                },
+            ]
+            return res
+
+        ram = self.ev / "ram.raw"
+        ram.write_bytes(b"\x00" * 4096)
+        self.ingest("--memory", str(ram))
+        with mock.patch("tokentrail.memkv.analyze_memory", fake):
+            run("recover", "--case", str(self.case), "--model", str(self.ev / "model.gguf"))
+        run("report", "--case", str(self.case))
+        page = (self.case / "case.html").read_text(encoding="utf-8")
+        conv = page[
+            page.index("<h2>Fully reconstructed conversations</h2>") : page.index(
+                "<h2>Recovered from memory images</h2>"
+            )
+        ]
+        self.assertEqual(
+            conv.count("<h3>Conversation "), 1
+        )  # the copy is merged into the full chat
+        for s in (
+            "Found in 2 copies in memory images",
+            "I01-mem-tok-00000 (RAM, byte 0x64)",
+            "I01-mem-tok-00001 (RAM, byte 0x384)",
+            "Call the supplier on a known number.",
+            "Other word lists found in RAM (1, not recognised as a conversation)",
+            "ыш flipped_error Muslim",
+        ):
+            self.assertIn(s, conv)
+        self.assertNotIn("&lt;|im_end|&gt;", conv)  # the template-marker fragment is dropped
+        self.assertIn("<b>1 distinct conversation(s)</b> were reconstructed", page)
 
     def test_a_changed_memory_image_is_not_recovered(self):
         ram = self.ev / "ram.raw"
@@ -711,8 +788,19 @@ class ReportSections(SlotCase):
             "s.slot",
         ):
             self.assertIn(s, page)
-        self.assertNotIn("examiner activity</td>", page)  # the timeline holds file times only
-        self.assertIn("modified</td>", page)
+        self.assertNotIn("<h2>Timeline</h2>", page)
+        self.assertNotIn("How was this recovered?", page)
+        order = [
+            page.index(h)
+            for h in (
+                "<h2>Summary</h2>",
+                "<h2>Appendix: examiner activity log</h2>",
+                "<h2>Glossary terms</h2>",
+                "<h2>Fully reconstructed conversations</h2>",
+            )
+        ]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("<tr><th>Item</th><th>Description</th></tr>", page)
 
     def test_refused_model_shows_every_candidate(self):
         with mock.patch("recovery.fingerprint.fingerprint", fake_fingerprint("no_match")):

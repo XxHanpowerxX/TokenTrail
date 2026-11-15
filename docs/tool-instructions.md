@@ -20,7 +20,7 @@ Main menu
 |---|---|
 | 1. Ingest | Takes a session file, a disk image or a memory image **read-only** (folders are not ingested), hashes it (SHA-256), finds every artifact (llama.cpp slot `ggsq`, session `ggsn`, SQLite chat DB, GGUF model, LM Studio JSON), carves slots out of images at their exact length and writes a chain-of-custody manifest. Asks for the examiner's name and a case name; with no case name it assigns the next case number |
 | 2. Recover | Per session: re-checks its hash, names the model file that made it (**fingerprint**; a file that did not is refused), then runs **E1** and **E2**, two separate methods, and compares them where both work (see [E1 and E2](#e1-and-e2) below). Memory images are also scanned for conversations held in RAM without a session-file header (**memkv**, see [2.2.1](#221-memory-images-memkv)) |
-| 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, fully reconstructed conversations, transcript per session with method and confidence, model check, keyword hits (if you give keywords), evidence and hashes, timeline of file times, limits, glossary, activity log |
+| 3. Report | Writes one file, `<case>\<case>.html`: examiner and case, plain-language summary, activity log, glossary terms, fully reconstructed conversations (including those found in memory images), transcript per session with method and confidence, model check, keyword hits (if you give keywords), evidence and hashes, limits |
 | 4. View or delete existing cases | Lists every case (examiner, opened, evidence, sessions, recoveries, report, size). Pick one to see its evidence and hashes, open its report, or delete it after typing its name to confirm |
 
 Every action is appended to the case's activity log (`actions.jsonl`). Each line carries the SHA-256 of
@@ -252,18 +252,16 @@ The report is a single HTML file (open it in any browser, print it to PDF if nee
 |---|---|
 | Header | Case name / number, **examiner name**, case opened, report generated, tool version |
 | Summary | Plain sentences: what evidence, how many sessions and conversations, uncertain words, sessions with an unconfirmed model file; ✔/✘ for "evidence not changed", "activity log not edited" and "E1 and E2 agree" |
-| How was this recovered? | The model check, E1, E2 and their comparison explained without jargon |
+| Appendix: examiner activity log | Right after the summary: each action with time, user and the previous entry's chain hash |
+| Glossary terms | A table of the terms the report uses (item, description): session file, tokens[], KV cache, layer 0, E1, E2, E1 vs E2, verdicts, model check, memory image / memkv, GGUF, carved, context window, SHA-256 |
 | Possible tampering | Only if E1 and E2 disagree: per session, each position with what `tokens[]` says (E1) and what the KV cache says (E2), and the whole E2 conversation |
-| **Fully reconstructed conversations** | Each conversation once, as a chat (System instructions / User / Assistant, the model's private reasoning folded away). Saves of the same chat are merged; each message shows the session(s) it came from. Uncertain words are highlighted as `[there / their?]`, unreadable ones as `[unreadable word]`; hover for details. `unfinished` marks a message that was cut off. Under each conversation, the same session as recovered by the other method |
+| **Fully reconstructed conversations** | Each conversation once, as a chat (System instructions / User / Assistant, the model's private reasoning folded away). Saves of the same chat are merged; each message shows the session(s) it came from. Uncertain words are highlighted as `[there / their?]`, unreadable ones as `[unreadable word]`; hover for details. `unfinished` marks a message that was cut off. Under each conversation, the same session as recovered by the other method. **Memory images:** every word list memkv decoded from RAM that has chat roles (system, user, assistant) becomes a conversation here, copies of one chat merged, each message with the copy and byte offset it came from; word lists without chat roles are listed below as found ("Other word lists found in RAM") |
 | Recovered sessions | A table per session: where it was found, file time, model file and its check (exact file / same model / not checked), E1 result, E2 result, E1 vs E2, hash check |
 | Transcript per session | Each session on its own: E1 and E2 transcripts, each method's result and **confidence**: E1 exact; E2's verdict counts (confident / ambiguous / duplicate), cache type and the K check (keys and values recomputed for the confident cells, with the exact model file only) |
 | Keyword hits | Only for keywords given with the report: hits per keyword, and a table of each hit (session, method, message and role, or evidence file and byte offset) with its context, the keyword highlighted |
 | Model check | Per session: the model file used with its measured median **V and K gaps**, the model's **shape** (layers, vocabulary, heads, widths, quantisation and tensor types), the slot's shape, and **every candidate file** with its result and why it was rejected |
 | Evidence and integrity | Evidence acquired with SHA-256, items found with SHA-256, model used with SHA-256 |
-| Timeline | File times only: modified, metadata changed and opened, of every item found as a file (carved items have none) |
 | What this report cannot show | Limits in plain words |
-| Glossary | Token, session file, KV cache, context window, model file, SHA-256, carved |
-| Appendix | Activity log with each entry's chain hash |
 
 ### 2.4 View or delete cases (option 4)
 
