@@ -10,42 +10,50 @@ Verifies:
 7. CLI interface and structured JSON output.
 """
 
+from __future__ import annotations
+
 import io
 import json
-import os
 import struct
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-import numpy as np
+# Ensure repo root is on sys.path when running script directly
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+
+import recovery  # noqa: F401
 
 from tokentrail.case import Case, write_json
 from tokentrail.term_search import (
     TokenAlignment,
-    search_decoded_transcripts,
-    search_carved_data,
-    search_terms,
     main,
+    search_carved_data,
+    search_decoded_transcripts,
+    search_terms,
 )
 
 
 class DummyModel:
     """Mock model with ChatML vocabulary for testing alignment."""
+
     def __init__(self):
         self.vocab = [
             "<|im_start|>",  # 0
-            "<|im_end|>",    # 1
-            "system",        # 2
-            "user",          # 3
-            "assistant",     # 4
-            "Ċ",             # 5 (\n)
-            "Hi",            # 6
-            "Ġthere",        # 7 (" there")
-            "Ok",            # 8
-            "Ġsecret",       # 9 (" secret")
-            "Ġpassword",     # 10 (" password")
+            "<|im_end|>",  # 1
+            "system",  # 2
+            "user",  # 3
+            "assistant",  # 4
+            "Ċ",  # 5 (\n)
+            "Hi",  # 6
+            "Ġthere",  # 7 (" there")
+            "Ok",  # 8
+            "Ġsecret",  # 9 (" secret")
+            "Ġpassword",  # 10 (" password")
         ]
         self.n_vocab = len(self.vocab)
         self.tok_id = {s: i for i, s in enumerate(self.vocab)}
@@ -95,8 +103,8 @@ class TestTranscriptSearch(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_search_decoded_transcript_exact_token_and_offset(self):
-        # Create a mock manifest with item container offset and token array
-        # User turn at pos 6..12: [im_start(0), user(3), \n(5), Hi(6),  there(7), im_end(1)]
+        # User turn at pos 6..12:
+        # [im_start(0), user(3), \n(5), Hi(6), there(7), im_end(1)]
         tokens = [0, 2, 5, 6, 1, 5, 0, 3, 5, 6, 7, 1, 5, 0, 4, 5, 8, 1]
         manifest = {
             "ingest": "I01",
@@ -121,7 +129,6 @@ class TestTranscriptSearch(unittest.TestCase):
         man_dir.mkdir(parents=True)
         write_json(man_dir / "manifest.json", manifest)
 
-        # Create recovered item
         rec = {
             "item": "I01-slot-00000",
             "source": "evidence.raw@4096",
@@ -131,9 +138,27 @@ class TestTranscriptSearch(unittest.TestCase):
             "e1": {
                 "status": "ok",
                 "turns": [
-                    {"role": "system", "text": "Hi", "start": 0, "end": 5, "closed": True},
-                    {"role": "user", "text": "Hi there", "start": 6, "end": 12, "closed": True},
-                    {"role": "assistant", "text": "Ok", "start": 13, "end": 18, "closed": True},
+                    {
+                        "role": "system",
+                        "text": "Hi",
+                        "start": 0,
+                        "end": 5,
+                        "closed": True,
+                    },
+                    {
+                        "role": "user",
+                        "text": "Hi there",
+                        "start": 6,
+                        "end": 12,
+                        "closed": True,
+                    },
+                    {
+                        "role": "assistant",
+                        "text": "Ok",
+                        "start": 13,
+                        "end": 18,
+                        "closed": True,
+                    },
                 ],
             },
         }
@@ -141,24 +166,22 @@ class TestTranscriptSearch(unittest.TestCase):
         rec_dir.mkdir(parents=True)
         write_json(rec_dir / "I01-slot-00000.json", rec)
 
-        # Search for "there"
         hits = search_decoded_transcripts(self.case, ["there"], model=self.model)
         self.assertEqual(len(hits), 1)
         h = hits[0]
 
-        # Verify exact token position: token 10 is " there" (within user turn 6..12)
+        # Token 10 is " there" (within user turn 6..12)
         self.assertEqual(h.token_pos, 10)
         self.assertEqual(h.token_id, 7)
         self.assertEqual(h.role, "user")
         self.assertEqual(h.source_file, str(self.root / "evidence.raw"))
 
-        # Verify container byte offset: container_offset(4096) + tokens_offset(12) + pos(10)*4 = 4148
+        # container_offset(4096) + tokens_offset(12) + pos(10)*4 = 4148
         expected_offset = 4096 + 12 + 10 * 4
         self.assertEqual(h.file_offset, expected_offset)
         self.assertIn("there", h.context)
 
     def test_search_decoded_transcript_proportional_fallback(self):
-        # Test fallback when model is absent
         rec = {
             "item": "slot-no-model",
             "source": "slot.bin",
@@ -166,8 +189,13 @@ class TestTranscriptSearch(unittest.TestCase):
             "status": "ok",
             "shown": "transcript",
             "turns": [
-                {"role": "user", "text": "find the secret key", 
-                "start": 10, "end": 20, "closed": True}
+                {
+                    "role": "user",
+                    "text": "find the secret key",
+                    "start": 10,
+                    "end": 20,
+                    "closed": True,
+                }
             ],
         }
         rec_dir = self.case.root / "recovered"
@@ -196,18 +224,15 @@ class TestCarvedDataSearch(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_search_carved_slot_file_and_tokens(self):
-        # Create carved slot file
         carved_dir = self.case.root / "ingest" / "I01" / "carved"
         carved_dir.mkdir(parents=True)
         slot_file = carved_dir / "00000.slot.bin"
 
-        # Write slot file: 
-        # magic(ggsq), version(4), n_tokens(3), tokens: [Hi(6), there(7), password(10)]
+        # Slot: magic, version, n_tokens, tokens: [Hi(6), there(7), password(10)]
         token_words = [6, 7, 10]
         with open(slot_file, "wb") as f:
             f.write(struct.pack("<III", 0x67677371, 4, len(token_words)))
             f.write(struct.pack(f"<{len(token_words)}i", *token_words))
-            # append some trailing KV / text bytes
             f.write(b"EXTRA_DEBUG_DATA_WITH_PASSWD")
 
         manifest = {
@@ -231,11 +256,9 @@ class TestCarvedDataSearch(unittest.TestCase):
         }
         write_json(self.case.root / "ingest" / "I01" / "manifest.json", manifest)
 
-        # Search for "password"
         hits = search_carved_data(self.case, ["password"], model=self.model)
         self.assertGreaterEqual(len(hits), 1)
 
-        # Token hit in carved slot:
         token_hits = [h for h in hits if h.method == "carved_slot_tokens"]
         self.assertEqual(len(token_hits), 1)
         th = token_hits[0]
@@ -246,7 +269,6 @@ class TestCarvedDataSearch(unittest.TestCase):
         self.assertEqual(th.file_offset, 8192 + 12 + 2 * 4)
 
     def test_search_carved_token_array(self):
-        # Carved token run from memory
         tokens = [6, 7, 9, 10]
         manifest = {
             "ingest": "I01",
@@ -280,7 +302,6 @@ class TestCarvedDataSearch(unittest.TestCase):
         self.assertEqual(h.source_file, str(self.root / "mem.dmp"))
 
     def test_search_carved_text_run(self):
-        # Carved chat text
         manifest = {
             "ingest": "I01",
             "items": [
@@ -316,7 +337,6 @@ class TestUnifiedSearchAndCLI(unittest.TestCase):
         self.case = Case(self.case_dir)
         self.case.create_if_missing("Examiner", "Test")
 
-        # Create recovered transcript
         rec = {
             "item": "I01-slot-001",
             "source": "evidence.img@1000",
@@ -324,8 +344,13 @@ class TestUnifiedSearchAndCLI(unittest.TestCase):
             "status": "ok",
             "shown": "e1",
             "turns": [
-                {"role": "user", "text": "transfer confidential files", "start": 5, 
-                 "end": 15, "closed": True}
+                {
+                    "role": "user",
+                    "text": "transfer confidential files",
+                    "start": 5,
+                    "end": 15,
+                    "closed": True,
+                }
             ],
         }
         rec_dir = self.case.root / "recovered"
@@ -352,7 +377,15 @@ class TestUnifiedSearchAndCLI(unittest.TestCase):
     def test_cli_execution_with_json_output(self):
         out = io.StringIO()
         with mock.patch("sys.stdout", out):
-            code = main(["--case", str(self.case.root), "--terms", "confidential", "--json"])
+            code = main(
+                [
+                    "--case",
+                    str(self.case.root),
+                    "--terms",
+                    "confidential",
+                    "--json",
+                ]
+            )
         self.assertEqual(code, 0)
         parsed = json.loads(out.getvalue())
         self.assertEqual(parsed["total_hits"], 1)
