@@ -105,7 +105,7 @@ locally and fail the CI check. Changes reach `main` through pull requests.
 
 ## Releases
 
-- To publish one, tag a commit on `main` and push the tag:
+- To publish one, either open **Actions > Release > Run workflow** on `main` and enter the version (for example `v1.1.0`; the tag is created for you), or tag a commit on `main` and push the tag:
 
   ```
   git tag v1.0.0
