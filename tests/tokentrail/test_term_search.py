@@ -391,6 +391,26 @@ class TestUnifiedSearchAndCLI(unittest.TestCase):
         self.assertEqual(parsed["total_hits"], 1)
         self.assertEqual(parsed["all_hits"][0]["term"], "confidential")
 
+    def test_tokentrail_cli_search_subcommand(self):
+        from tokentrail.cli import main as cli_main
+
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            code = cli_main(
+                [
+                    "search",
+                    "--case",
+                    str(self.case.root),
+                    "--terms",
+                    "confidential",
+                    "--json",
+                ]
+            )
+        self.assertEqual(code, 0)
+        parsed = json.loads(out.getvalue())
+        self.assertEqual(parsed["total_hits"], 1)
+        self.assertEqual(parsed["all_hits"][0]["term"], "confidential")
+
 
 if __name__ == "__main__":
     unittest.main()
