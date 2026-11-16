@@ -807,6 +807,8 @@ class ReportSections(SlotCase):
         self.assertIn("conversation-1", links)
         for anchor in links:
             self.assertRegex(page, f"id=[\"']{anchor}[\"']")
+        # conversations are listed in one column, each below the last, however many there are
+        self.assertNotRegex(page, r"\.toc[^{]*\{\{?[^}]*columns")
         # logo next to the title, no tool version anywhere
         self.assertIn('<img class="logo" src="data:image/png;base64,', page)
         self.assertNotRegex(page, r"TokenTrail \d")
