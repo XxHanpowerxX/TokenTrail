@@ -1,4 +1,7 @@
-"""Unit tests for tokentrail.memkv (RAM layer-0 V-row scan + E2, token-ID array E1, best-effort report)."""
+"""Unit tests for tokentrail.memkv.
+
+Tests RAM layer-0 V-row scan + E2, token-ID array E1, and best-effort report.
+"""
 
 from __future__ import annotations
 
@@ -7,11 +10,18 @@ import gc
 import io
 import json
 import struct
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+# Ensure repo root is on sys.path when running script directly
+_REPO = Path(__file__).resolve().parents[2]
+if str(_REPO) not in sys.path:
+    sys.path.insert(0, str(_REPO))
+
 import numpy as np
+import recovery  # noqa: F401
 
 from tokentrail import memkv
 
@@ -123,6 +133,39 @@ class MemKVTests(unittest.TestCase):
         self.assertEqual(res["found"]["kv_v_cells"], len(CONV))
         self.assertEqual(res["found"]["token_runs"], 0)
         self.assertTrue(any("token-ID arrays" in s for s in res["not_found"]))
+
+        sess = res["e2_sessions"][0]
+        self.assertEqual(sess["offset"], len(noise_a))
+        self.assertEqual(sess["cache_type"], "F16")
+        self.assertEqual([t["role"] for t in sess["turns"]], ["system", "user", "assistant"])
+        self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
+        self.assertEqual(sess["turns"][2]["text"], " answer")
+
+    def test_transposed_f16_v_rows_recovers_session_with_e2(self):
+        """LM Studio and llama.cpp with --flash-attn off store layer-0 V transposed."""
+        tbl = self.tables.for_cache("F16", 0)
+        rows = tbl.rows[tbl.row_of[CONV]].astype(np.float16)
+        c_count, kv_dim = rows.shape
+        n_ctx = 512
+
+        tensor = np.zeros((kv_dim, n_ctx), dtype=np.float16)
+        for c in range(c_count):
+            tensor[:, c] = rows[c]
+        transposed_bytes = tensor.tobytes()
+
+        rng = np.random.default_rng(7)
+        noise_a = rng.integers(0, 256, 2048, dtype=np.uint8).tobytes()
+        zeros = b"\x00" * 1024
+        noise_b = rng.integers(0, 256, 2048, dtype=np.uint8).tobytes()
+        dump = self.root / "ram_transposed.dmp"
+        dump.write_bytes(noise_a + transposed_bytes + zeros + noise_b)
+
+        res = memkv.analyze_memory(
+            dump, self.model_path, tables=self.tables, ctx_sizes=[n_ctx]
+        )
+        self.assertEqual(res["found"]["kv_v_sessions"], 1)
+        self.assertEqual(res["found"]["kv_v_cells"], len(CONV))
+        self.assertTrue(any("F16(transposed" in s for s in res["layouts_checked"]))
 
         sess = res["e2_sessions"][0]
         self.assertEqual(sess["offset"], len(noise_a))
