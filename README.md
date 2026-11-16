@@ -13,7 +13,7 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 | Part | State |
 |---|---|
 | Proof of concept: llama.cpp slot files, Qwen3-4B, two separate recovery methods: from the stored token IDs (E1) and from the layer-0 KV cache alone (E2); see [Terms](#terms) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
-| TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; see the user manual [`TokenTrail_User_Manual.pdf`](TokenTrail_User_Manual.pdf) |
+| TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; download `tokentrail.exe` from [Releases](https://github.com/XxHanpowerxX/TokenTrail/releases/latest); see the user manual [`TokenTrail_User_Manual.pdf`](TokenTrail_User_Manual.pdf) |
 
 ## Terms
 
@@ -108,11 +108,14 @@ locally and fail the CI check. Changes reach `main` through pull requests.
 - To publish one, tag a commit on `main` and push the tag:
 
   ```
-  git tag v0.1.0
-  git push origin v0.1.0
+  git tag v1.0.0
+  git push origin v1.0.0
   ```
 
-- `.github/workflows/release.yml` then runs the tests and publishes a GitHub release with `tokentrail-v0.1.0.zip` and its SHA-256.
+- `.github/workflows/release.yml` then runs the tests, builds `tokentrail.exe` on Windows (and smoke-tests it), and publishes a GitHub release with:
+  - `tokentrail.exe`, the binary (Windows 10/11, no Python needed), and its SHA-256;
+  - `tokentrail-v1.0.0.zip`, the tool's source, and its SHA-256;
+  - `TokenTrail_User_Manual.pdf`.
 - The zip holds the tool only: `tokentrail/`, `recovery/` and `poc/src/` (which the tool imports), `requirements.txt`, the user manual (`TokenTrail_User_Manual.pdf`) and this README. Experiments, tests, PoC evidence and other repo tooling stay out.
-- To use it: unzip, `pip install -r requirements.txt`, then `python -m tokentrail` (the menu; steps in `TokenTrail_User_Manual.pdf`), or `python -m recovery <model.gguf | models dir> <slot.bin>` for one slot file.
+- To use the binary: download `tokentrail.exe` into a folder of its own and run it (steps in the user manual). To use the source: unzip, `pip install -r requirements.txt`, then `python -m tokentrail` (the menu; steps in `TokenTrail_User_Manual.pdf`), or `python -m recovery <model.gguf | models dir> <slot.bin>` for one slot file.
 - A tag that is not on `main`, or failing tests, publishes nothing.
