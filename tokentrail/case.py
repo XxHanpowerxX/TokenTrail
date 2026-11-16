@@ -4,7 +4,7 @@ Cases live in case/<name>/ next to tokentrail.exe, or in the repository (git-ign
 without a case name opens the next caseNN there; a case is named (case01) or given as a folder path.
 
 <case>/
-  case.json                 case id, examiner first/last name, created time, tool version
+  case.json                 case id, examiner first/last name, created time
   actions.jsonl             one JSON line per action; each line carries the SHA-256 of the line before
   ingest/<NN>/manifest.json chain-of-custody manifest of one ingest (acquire.py format, ids prefixed)
   ingest/<NN>/carved/       slot regions carved out of an image
@@ -23,7 +23,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from tokentrail import HOME, VERSION
+from tokentrail import HOME
 
 GENESIS = "0" * 64
 CASES = HOME / "case"
@@ -55,7 +55,6 @@ class Case:
             "examiner_first_name": first_name.strip(),
             "examiner_last_name": last_name.strip(),
             "tool": "tokentrail",
-            "tool_version": VERSION,
         }
         (self.root / "case.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         self.log("case_created", meta)
@@ -75,7 +74,6 @@ class Case:
         entry = {
             "utc": utc_now(),
             "action": action,
-            "tool_version": VERSION,
             "user": getpass.getuser(),
             "host": platform.node(),
             "argv": sys.argv,
@@ -171,7 +169,7 @@ def delete(case: Case) -> dict:
     case.require()
     info = summary(case)
     record = {"deleted_utc": utc_now(), "user": getpass.getuser(), "host": platform.node(),
-              "tool_version": VERSION, "case_id": info["case_id"], "path": info["path"],
+              "case_id": info["case_id"], "path": info["path"],
               "examiner": info["examiner"], "created_utc": info["created_utc"],
               "evidence": info["evidence"], "log_last_line_sha256": case._last_line_sha()}
     with open(case.root.parent / "deleted_cases.jsonl", "a", encoding="utf-8") as f:
