@@ -51,7 +51,6 @@ from typing import Optional
 from tokentrail import extract as tt  # the extractor
 
 TOOL = "tokentrail-acquire"
-TOOL_VERSION = "0.1"
 
 # Byte signatures (on-disk / in-memory representations).
 SIG_GGSN = struct.pack("<I", tt.MAGIC_GGSN)   # llama session file
@@ -259,6 +258,15 @@ def _plausible_gguf(mm, off: int, size: int) -> bool:
     return 1 <= version <= 8 and n_tensors < 1 << 20 and n_kv < 1 << 20
 
 
+def _plausible_slot(mm, off: int, size: int) -> bool:
+    """Whether a ggsq/ggsn magic at `off` starts a real slot/session header, not random bytes."""
+    if off + 24 > size:  # too close to the end for a header
+        return False
+    version, f8, f12 = struct.unpack_from("<IIi", mm, off + 4)  # u32s after the magic
+    n_tokens = struct.unpack_from("<I", mm, off + 20)[0] if f12 < 0 else f8  # extended: -1 at +12
+    return 1 <= version <= 32 and n_tokens <= tt.MAX_PLAUSIBLE_TOKENS  # slot v4, session v11
+
+
 def _scan_signatures(mm) -> list[dict]:
     """Return every signature hit in the mapped image, sorted by offset."""
     hits: list[dict] = []
@@ -269,7 +277,11 @@ def _scan_signatures(mm) -> list[dict]:
             i = mm.find(sig, start)
             if i == -1:
                 break
-            if kind != "gguf_model" or _plausible_gguf(mm, i, size):
+            if kind == "gguf_model":
+                ok = _plausible_gguf(mm, i, size)
+            else:
+                ok = kind not in ("llama_slot", "llama_session") or _plausible_slot(mm, i, size)
+            if ok:
                 hits.append({"offset": i, "kind": kind})
             start = i + 1
     hits.sort(key=lambda h: h["offset"])
@@ -730,7 +742,7 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
         raise FileNotFoundError(path)
 
     manifest = {
-        "tool": TOOL, "tool_version": TOOL_VERSION,
+        "tool": TOOL,
         "acquired_utc": _utc_now(),
         "input": str(path), "input_size": path.stat().st_size,
     }
@@ -841,7 +853,7 @@ def main() -> int:
         if args.out:
             collect_items(items, args.out)
         manifest = {
-            "tool": TOOL, "tool_version": TOOL_VERSION, "acquired_utc": _utc_now(),
+            "tool": TOOL, "acquired_utc": _utc_now(),
             "mode": "auto-triage",
             "roots": args.root or ["<live machine>"],
             "scanned_locations": scanned,

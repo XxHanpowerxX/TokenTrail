@@ -85,6 +85,7 @@ experiments/         one-off studies, each with its own README and results
   mismatched_model/  layer-0 V inversion with a different file of the same model
   fingerprint/       which model file made a slot, from its header and layer-0 K and V
   key_check/         cutoff and catch rate of the per-token key check
+  comparison/        strings, Volatility and LangurTrace against TokenTrail on the team's evidence
   langurtrace/       setup and checks of the LangurTrace comparison tool
 scripts/             repository tooling (large-file check)
 ```

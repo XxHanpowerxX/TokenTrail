@@ -7,7 +7,5 @@ Ingest needs only the standard library; recover imports recovery/ and the frozen
 import sys
 from pathlib import Path
 
-VERSION = "0.2"
-
 # Where case/ and work/ live: next to tokentrail.exe when frozen, else the repository root.
 HOME = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent

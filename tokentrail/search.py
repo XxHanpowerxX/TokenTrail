@@ -10,7 +10,6 @@ that report's Keyword hits section.
 import os
 from pathlib import Path
 
-from tokentrail import VERSION
 from tokentrail.case import Case, utc_now, write_json
 
 CONTEXT = 40  # characters (or bytes) of context on each side
@@ -103,7 +102,7 @@ def search(case: Case, keywords: list[str], raw: bool = False) -> dict:
             if os.path.isfile(p):
                 hits += search_raw(p, keywords)
                 searched.append(p)
-    out = {"searched_utc": utc_now(), "tool_version": VERSION, "keywords": keywords, "raw": raw,
+    out = {"searched_utc": utc_now(), "keywords": keywords, "raw": raw,
            "searched": searched, "hits": hits,
            "counts": {k: sum(h["keyword"] == k for h in hits) for k in keywords}}
     path = Path(case.root) / "search.json"
