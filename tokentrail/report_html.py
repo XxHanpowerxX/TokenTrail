@@ -647,7 +647,7 @@ h1 {{ font-size:1.6rem; margin:0 }}
 .title {{ display:flex; align-items:center; gap:12px; margin:0 0 6px }} .logo {{ flex:none }}
 .toc {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 18px 10px; margin:16px 0 }}
 .toc h2 {{ margin-top:12px; border:0; font-size:1.15rem }} .toc ol {{ margin:4px 0; padding-left:22px }}
-.toc ol ol {{ columns:2; column-gap:24px }} .toc a {{ color:inherit }} .toc a:hover {{ color:var(--good) }}
+.toc li {{ margin:2px 0 }} .toc a {{ color:inherit }} .toc a:hover {{ color:var(--good) }}
 h2, h3 {{ scroll-margin-top:12px }} h2 {{ margin-top:2.2rem; border-bottom:1px solid var(--line); padding-bottom:4px }}
 .meta, .muted {{ color:var(--muted) }}
 .card {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 18px; margin:12px 0 }}
