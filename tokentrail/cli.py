@@ -11,7 +11,7 @@ import os
 import sys
 from pathlib import Path
 
-from tokentrail import HOME, VERSION
+from tokentrail import HOME
 from tokentrail.case import Case, inside, resolve, utc_now, write_json
 from tokentrail.extract import sha256_file
 
@@ -62,7 +62,7 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
             it["carved_sha256"] = sha256_file(case.root / it["carved_path"])
     meta = case.meta()
     examiner = " ".join(x for x in (first_name.strip(), last_name.strip()) if x) or meta["examiner"]
-    man.update(ingest=label, case_id=meta["case_id"], examiner=examiner, tool_version=VERSION,
+    man.update(ingest=label, case_id=meta["case_id"], examiner=examiner,
                evidence_type=evidence_type or man["mode"])
     if "input_sha256" in man and verify:
         after = sha256_file(src)
@@ -331,7 +331,7 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
     for it in todo:
         res = {"item": it["id"], "kind": it["kind"], "source": it["source"],
                "discovered_via": it["discovered_via"], "offset": it["offset"], "mtime": it.get("mtime"),
-               "item_sha256": it["sha256"], "recovered_utc": utc_now(), "tool_version": VERSION}
+               "item_sha256": it["sha256"], "recovered_utc": utc_now()}
         ok, got = _verify(case, it)
         res["hash_verified"] = ok
         path = _slot_path(case, it)
@@ -400,7 +400,7 @@ def recover_memory(case: Case, man: dict, candidates: list[str], cache: str | No
 
     src = man["input"]
     res = {"ingest": man["ingest"], "input": src, "input_sha256": man.get("input_sha256"),
-           "recovered_utc": utc_now(), "tool_version": VERSION, "hash_verified": False}
+           "recovered_utc": utc_now(), "hash_verified": False}
     try:
         got = sha256_file(src)
         res["hash_verified"] = got == man.get("input_sha256")
@@ -610,7 +610,6 @@ def main(argv: list[str] | None = None) -> int:
     """Parse arguments and run one subcommand."""
     ap = argparse.ArgumentParser(prog="tokentrail", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--version", action="version", version=f"tokentrail {VERSION}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("ingest", help="hash and record a session file or an image; carve slots")

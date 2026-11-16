@@ -8,6 +8,7 @@ a = Analysis(
         collect_submodules("tokentrail") + collect_submodules("recovery") + collect_submodules("gguf")
         + ["e1_transcript", "e2_invert", "parse_state", "tt_common"]
     ),
+    datas=[("tokentrail/assets/logo.png", "tokentrail/assets")],  # the report's logo
     excludes=["matplotlib", "pandas", "scipy", "IPython", "pytest"],
 )
 pyz = PYZ(a.pure)
@@ -16,4 +17,5 @@ exe = EXE(
     name="tokentrail",
     console=True,
     upx=False,
+    icon="tokentrail/assets/tokentrail.ico",
 )

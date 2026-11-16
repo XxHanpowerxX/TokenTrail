@@ -4,7 +4,7 @@
 
 ```
 ----------------------------------------------------------------
- TokenTrail 0.2: recovery of local LLM conversations
+ TokenTrail: recovery of local LLM conversations
  Cases folder: C:\Tools\TokenTrail\case
 ----------------------------------------------------------------
 
@@ -73,9 +73,11 @@ python build_exe.py              # add --no-tests to skip the unit tests
 It installs `requirements-tool.txt` (numpy, gguf 0.19.0, PyInstaller) into the Python you run it with,
 runs the unit tests and writes `dist\tokentrail.exe` (one file, no Python needed on the examiner's
 machine). It prints the
-.exe's SHA-256; note it with the case so the tool version can be shown.
+.exe's SHA-256; note it with the case so the build used can be shown.
 
 The .exe is not committed to git (it is over the repository's 20 MB limit).
+
+The .exe's icon and the report's logo come from `tokentrail/assets/` (`tokentrail.ico`, `logo.png`); the logo is embedded in each report, so the HTML stays one file.
 
 Cases are created in a `case\` folder **next to `tokentrail.exe`**, and E2's model table is cached in
 `work\` next to it, so put the .exe somewhere writable and **not** on the evidence drive.
@@ -266,7 +268,8 @@ The report is a single HTML file (open it in any browser, print it to PDF if nee
 
 | Section | Content |
 |---|---|
-| Header | Case name / number, **examiner name**, case opened, report generated, tool version |
+| Header | TokenTrail logo and title, case name / number, **examiner name**, case opened, report generated |
+| Table of contents | Above the summary: a link to every section, and to every conversation (Conversation 1, Conversation 2, ...) under Fully reconstructed conversations |
 | Summary | Plain sentences: what evidence, how many sessions and conversations, uncertain words, sessions with an unconfirmed model file; ✔/✘ for "evidence not changed", "activity log not edited" and "E1 and E2 agree" |
 | Appendix: examiner activity log | Right after the summary: each action with time, user and the previous entry's chain hash |
 | Glossary terms | A table of the terms the report uses (item, description): session file, tokens[], KV cache, layer 0, E1, E2, E1 vs E2, verdicts, model check, memory image / memkv, GGUF, carved, context window, SHA-256 |
@@ -330,7 +333,7 @@ run with Python) or any folder path. `recover` exits with code 1 if any session 
 
 ```
 case\Clearwater\
-  case.json                     case name, examiner first/last name, created time, tool version
+  case.json                     case name, examiner first/last name, created time
   actions.jsonl                 activity log, hash-chained
   ingest\I01\manifest.json      chain-of-custody manifest of one ingest
   ingest\I01\carved\            slots carved out of an image (carve-NNNNN.slot.bin), exact length

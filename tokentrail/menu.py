@@ -6,7 +6,6 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from tokentrail import VERSION
 from tokentrail import case as _case
 from tokentrail.case import CASES, Case, exists, list_cases, resolve, safe_name
 
@@ -264,7 +263,7 @@ def run() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     actions = [("Ingest evidence", do_ingest), ("Recover conversations", do_recover),
                ("Generate report", do_report), ("View or delete existing cases", do_cases)]
-    print(f"{LINE}\n TokenTrail {VERSION}: recovery of local LLM conversations\n Cases folder: {CASES}\n{LINE}")
+    print(f"{LINE}\n TokenTrail: recovery of local LLM conversations\n Cases folder: {CASES}\n{LINE}")
     while True:
         i = choose("Main menu", [a[0] for a in actions], back="Exit")
         if i is None:

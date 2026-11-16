@@ -5,14 +5,18 @@ across slots: a later save of the same chat contains the earlier turns, so a slo
 are a prefix of another's belongs to the same conversation.
 """
 
+import base64
 import datetime as _dt
 import hashlib
 import html
 import os
 import re
 
-from tokentrail import VERSION
+from pathlib import Path
+
 from tokentrail.case import Case, utc_now
+
+LOGO = Path(__file__).resolve().parent / "assets" / "logo.png"
 
 MARKER = re.compile(r"⟦(AMBIGUOUS|DUPLICATE) pos (\d+): ([^⟧]*)⟧")
 
@@ -221,7 +225,7 @@ def _conversation(n: int, c: dict) -> str:
         return html.escape(s_["item"])
 
     kind = "copies in memory images" if all(s_.get("from_memory") for s_ in srcs) else "saved session(s)"
-    head = (f"<h3>Conversation {n}</h3><p class='meta'>{nu} user message{'s' * (nu != 1)}, "
+    head = (f"<h3 id='conversation-{n}'>Conversation {n}</h3><p class='meta'>{nu} user message{'s' * (nu != 1)}, "
             f"{na} assistant repl{'ies' if na != 1 else 'y'}. {how} ({note}). Found in "
             f"{len(srcs)} {kind}: {', '.join(where(s_) for s_ in srcs)}. "
             f"Model: {html.escape(os.path.basename(base['model']['path']))}.</p>")
@@ -262,7 +266,7 @@ def _other_word_lists(other: list[dict]) -> str:
         f"<details><summary>{e(o['item'])}: {o['n_tokens']} tokens at byte 0x{o['offset']:X} of "
         f"{e(os.path.basename(o['input']))}</summary><div class='text'>{_text(o['text'])}</div></details>"
         for o in other)
-    return (f"<h3>Other word lists found in RAM ({len(other)}, not recognised as a conversation)</h3>"
+    return (f"<h3 id='other-word-lists'>Other word lists found in RAM ({len(other)}, not recognised as a conversation)</h3>"
             "<p class='muted'>These number arrays matched the shape of a word list but contain no chat "
             "roles (system, user, assistant); decoded with the model's vocabulary they are shown as found. "
             "Most are unrelated data that happens to look like token IDs.</p>" + rows)
@@ -485,6 +489,40 @@ def _tamper(r: dict) -> str:
             f"{rows}</table>{more}{kv}")
 
 
+def _logo() -> str:
+    """The TokenTrail logo as an inline image (the report stays one file); empty if it is missing."""
+    try:
+        data = base64.b64encode(LOGO.read_bytes()).decode("ascii")
+    except OSError:
+        return ""
+    return f'<img class="logo" src="data:image/png;base64,{data}" alt="TokenTrail logo" width="56" height="56">'
+
+
+def _contents(rep: dict, n_convs: int, tamper: bool) -> str:
+    """Table of contents: a link to every section, and to every conversation under its section."""
+    convs = [(f"conversation-{i}", f"Conversation {i}") for i in range(1, n_convs + 1)]
+    if rep["memory_other"]:
+        convs.append(("other-word-lists", "Other word lists found in RAM"))
+    entries = [("summary", "Summary", []), ("activity-log", "Appendix: examiner activity log", []),
+               ("glossary", "Glossary terms", [])]
+    if tamper:
+        entries.append(("tampering", "Possible tampering", []))
+    entries.append(("conversations", "Fully reconstructed conversations", convs))
+    if rep["memory"]:
+        entries.append(("memory", "Recovered from memory images", []))
+    entries += [("sessions", "Recovered sessions", [("transcripts", "Transcript per session")]),
+                ("model-check", "Model check", []), ("keyword-hits", "Keyword hits", []),
+                ("evidence", "Evidence and integrity", []), ("limits", "What this report cannot show", [])]
+
+    def link(i, t):
+        return f'<a href="#{i}">{html.escape(t)}</a>'
+
+    items = "".join(
+        f"<li>{link(i, t)}" + (f"<ol>{''.join(f'<li>{link(ci, ct)}</li>' for ci, ct in sub)}</ol>" if sub else "")
+        + "</li>" for i, t, sub in entries)
+    return f'<nav class="toc" aria-label="Table of contents"><h2 id="contents">Table of contents</h2><ol>{items}</ol></nav>'
+
+
 def render(rep: dict) -> str:
     """Return the report as HTML."""
     c, convs, rec = rep["case"], rep["conversations"], rep["recovered"]
@@ -605,7 +643,12 @@ def render(rep: dict) -> str:
 * {{ box-sizing:border-box }}
 body {{ margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif }}
 main {{ max-width:960px; margin:0 auto; padding:24px 16px 64px }}
-h1 {{ font-size:1.6rem; margin:0 0 4px }} h2 {{ margin-top:2.2rem; border-bottom:1px solid var(--line); padding-bottom:4px }}
+h1 {{ font-size:1.6rem; margin:0 }}
+.title {{ display:flex; align-items:center; gap:12px; margin:0 0 6px }} .logo {{ flex:none }}
+.toc {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 18px 10px; margin:16px 0 }}
+.toc h2 {{ margin-top:12px; border:0; font-size:1.15rem }} .toc ol {{ margin:4px 0; padding-left:22px }}
+.toc ol ol {{ columns:2; column-gap:24px }} .toc a {{ color:inherit }} .toc a:hover {{ color:var(--good) }}
+h2, h3 {{ scroll-margin-top:12px }} h2 {{ margin-top:2.2rem; border-bottom:1px solid var(--line); padding-bottom:4px }}
 .meta, .muted {{ color:var(--muted) }}
 .card {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 18px; margin:12px 0 }}
 .badges {{ list-style:none; padding:0 }} .good {{ color:var(--good) }} .bad {{ color:var(--bad) }}
@@ -626,56 +669,58 @@ details {{ margin:4px 0 8px; font-size:.9rem }} summary {{ cursor:pointer; color
 dt {{ font-weight:600 }} dd {{ margin:0 0 8px 0 }}
 @media print {{ .msg.user, .msg.assistant {{ margin-left:0; margin-right:0 }} details {{ display:block }} }}
 </style></head><body><main>
-<h1>TokenTrail examiner report</h1>
+<header class="title">{_logo()}<h1>TokenTrail examiner report</h1></header>
 <p class="meta">Case <b>{e(c['case_id'])}</b> · Examiner <b>{e(c['examiner'])}</b> · case opened {_when(c['created_utc'])}
- · report generated {_when(rep['generated_utc'])} · TokenTrail {e(VERSION)}</p>
+ · report generated {_when(rep['generated_utc'])}</p>
 
-<h2>Summary</h2>
+{_contents(rep, len(convs), bool(tamper))}
+
+<h2 id="summary">Summary</h2>
 <div class="card"><p>{'</p><p>'.join(summary)}</p><ul class="badges">{badges}</ul></div>
 
-<h2>Appendix: examiner activity log</h2>
+<h2 id="activity-log">Appendix: examiner activity log</h2>
 <p class="muted">Each entry carries the fingerprint of the entry before it, so any later edit is detected.</p>
 <table><tr><th>Time</th><th>Action</th><th>By</th><th>Previous entry SHA-256</th></tr>{acts}</table>
 
-<h2>Glossary terms</h2>
+<h2 id="glossary">Glossary terms</h2>
 <table><tr><th>Item</th><th>Description</th></tr>{''.join(f'<tr><td>{e(k)}</td><td>{e(v)}</td></tr>' for k, v in GLOSSARY)}</table>
 
-{f"<h2>Possible tampering</h2><p>In these sessions E1 (the saved word list, tokens[]) says something different "
+{f"<h2 id='tampering'>Possible tampering</h2><p>In these sessions E1 (the saved word list, tokens[]) says something different "
    "from E2 (the model's working memory) at the positions below. The working memory is what the model actually processed."
    f"</p>{tamper}" if tamper else ""}
 
-<h2>Fully reconstructed conversations</h2>
+<h2 id="conversations">Fully reconstructed conversations</h2>
 <p class="muted">Each conversation is shown once, in order. When the same chat was saved several times, the saves
 are combined; the session(s) each message was found in are shown on its right. Conversations found in memory
 images come from word lists in RAM (E1); the copies of one chat are combined the same way.</p>
 {conv_html}
 {_other_word_lists(rep["memory_other"])}
 
-{"<h2>Recovered from memory images</h2><p class='muted'>A running AI keeps the conversation in RAM without a "
+{"<h2 id='memory'>Recovered from memory images</h2><p class='muted'>A running AI keeps the conversation in RAM without a "
  "session-file header: its working memory (layer-0 V rows of the KV cache) and its word list (token IDs). These were "
  "found by scanning the whole memory image against a table computed from the model file (tokentrail/memkv.py). "
  "This is best-effort: with GPU offload the working memory is not in RAM, and only the non-transposed layout "
  "(flash attention on) is read.</p>" + "".join(_memory(m, conv_of) for m in rep["memory"]) if rep["memory"] else ""}
 
-<h2>Recovered sessions</h2>
+<h2 id="sessions">Recovered sessions</h2>
 {sess_html}
-<h3>Transcript per session</h3>
+<h3 id="transcripts">Transcript per session</h3>
 <p class="muted">Each session on its own, with each method's result and how sure it is. E1 is exact when it
 works. E2 marks every cell confident (one token), ambiguous (several possible) or duplicate (tokens with
 identical memory entries); the K check recomputes the key and value for each confident cell from the model file (exact file only).</p>
 {per_session or "<p>None yet.</p>"}
 
-<h2>Model check</h2>
+<h2 id="model-check">Model check</h2>
 <p class="muted">Before recovery, every candidate model file is compared with the session: its shape must fit,
 then layer-0 V and K are recomputed for the session's tokens. The gap is |stored − recomputed| / |stored|;
 at or below the cache's noise floor (1e-4 F16, 2e-3 q8_0) means the exact file, up to 10% another file of the
 same model.</p>
 {checks or "<p>None yet.</p>"}
 
-<h2>Keyword hits</h2>
+<h2 id="keyword-hits">Keyword hits</h2>
 {_keywords(rep["search"])}
 
-<h2>Evidence and integrity</h2>
+<h2 id="evidence">Evidence and integrity</h2>
 <h3>Evidence acquired</h3>
 <table><tr><th>#</th><th>Type</th><th>File</th><th>Size</th><th>SHA-256</th><th>Acquired</th></tr>{acq}</table>
 <h3>Items found in the evidence</h3>
@@ -683,7 +728,7 @@ same model.</p>
 <h3>Model used for recovery</h3>
 {f"<table><tr><th>Model file</th><th>SHA-256</th></tr>{models}</table>" if models else "<p>None yet.</p>"}
 
-<h2>What this report cannot show</h2>
+<h2 id="limits">What this report cannot show</h2>
 <ul>{''.join(f'<li>{e(x)}</li>' for x in LIMITS)}</ul>
 
 </main></body></html>
