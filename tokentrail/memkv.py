@@ -191,7 +191,10 @@ def _hash(key: np.ndarray) -> np.ndarray:
 
 def _lookup(idx: "PrefixIndex", key: np.ndarray) -> np.ndarray:
     """Indices of the keys that are in the index: bitmap test first, binary search on the rest."""
-    maybe = np.flatnonzero(idx.bitmap[_hash(key)]) if idx.bitmap is not None else np.arange(len(key))
+    if idx.bitmap is not None:
+        maybe = np.flatnonzero(idx.bitmap[_hash(key)])
+    else:
+        maybe = np.arange(len(key))
     if not len(maybe):
         return maybe
     k = key[maybe]
@@ -214,7 +217,7 @@ Q8_CODE_STEP = 8.0  # bin width for 8-bit codes
 
 
 def _q8_codes(rows: np.ndarray, dims: int) -> np.ndarray:
-    """The 8-bit codes of the first `dims` values of each row's first Q8_0 block (rows dequantised)."""
+    """8-bit codes of first `dims` values of each row's first Q8_0 block (rows dequantised)."""
     blk = rows[:, :32]
     d = np.abs(blk).max(axis=1, keepdims=True) / 127.0
     return np.round(np.divide(blk[:, :dims], d, out=np.zeros_like(blk[:, :dims]), where=d > 0))
@@ -238,7 +241,8 @@ def prefix_index(table, match_tol: float, q8: bool = False) -> PrefixIndex:
         step = Q8_CODE_STEP
     else:
         lead = rows[:, :dims]
-        tol = match_tol * np.sqrt(np.asarray(table.row_norm2, dtype=np.float64))  # per-row tolerance
+        norm2 = np.asarray(table.row_norm2, dtype=np.float64)
+        tol = match_tol * np.sqrt(norm2)  # per-row tolerance
         step = 3.0 * float(tol.max()) if float(tol.max()) > 0 else 1.0  # a window spans <= 2 bins
     b = np.floor(lead / step)
     frac = lead / step - b
@@ -290,7 +294,7 @@ def _f16_candidates_indexed(
     fin = (u & 0x7C00) != 0x7C00
     x32 = np.where(fin, u, 0).view(np.float16).astype(np.float32)
     m = n_u16 - kv_dim + 1
-    # bins of every value once, then each offset's key from shifted views (same packing as _bin_keys)
+    # bins of each value once, then each offset's key from shifted views (same as _bin_keys)
     b = np.floor(np.where(fin, x32, np.float32(1e30)) / np.float32(idx.step))
     b = (np.clip(b, -128, 127) + 128).astype(np.uint64)
     key = b[:m].copy()
@@ -502,7 +506,8 @@ def _scan_layout(
     def is_covered(o: int) -> bool:
         return any(a <= o < b for a, b in covered)
 
-    with np.errstate(all="ignore"):  # memory bytes read as numbers include NaN/inf: they never match
+    # memory bytes read as numbers include NaN/inf: they never match
+    with np.errstate(all="ignore"):
         for chunk_start in range(0, file_size, step):
             chunk_end = min(file_size, chunk_start + step + overlap)
             if chunk_end - chunk_start < row_bytes:
@@ -511,7 +516,9 @@ def _scan_layout(
             cand_rel: list[int] = []
             for phase in (0, 1):
                 if v_type == "F16":
-                    cand_rel.extend(_f16_candidates_indexed(chunk, phase, kv_dim, n2_min, n2_max, idx))
+                    cand_rel.extend(
+                        _f16_candidates_indexed(chunk, phase, kv_dim, n2_min, n2_max, idx)
+                    )
                 else:
                     cand_rel.extend(_q8_0_candidates_indexed(chunk, phase, kv_dim, d_max, idx))
             cand_abs = sorted({chunk_start + r for r in cand_rel})
@@ -898,7 +905,7 @@ def group_kv_sessions(
 
 
 def session_transcript_ids(m, r, sess: KVSession) -> tuple[object, list[int]]:
-    """Build marked `(Model, ids)` from verdicts `r`, inserting visible markers at missing-cell gaps."""
+    """Build marked `(Model, ids)` from verdicts `r`, inserting markers at missing-cell gaps."""
     import recovery  # noqa: F401
     from recovery.render import transcript_ids
     from tt_common import TT_USER_DEFINED
@@ -1015,8 +1022,10 @@ def scan_model_token_runs(
                         a, b = acquire._token_run_bounds(mm, hit, width, m.n_vocab)
                         covered.append((a, b))
                         if hit > a:
-                            leading = list(struct.unpack_from(f"<{(hit - a) // width}{fmt[1]}", mm, a))
-                            ids = list(struct.unpack_from(f"<{(b - hit) // width}{fmt[1]}", mm, hit))
+                            cnt_lead = (hit - a) // width
+                            leading = list(struct.unpack_from(f"<{cnt_lead}{fmt[1]}", mm, a))
+                            cnt_ids = (b - hit) // width
+                            ids = list(struct.unpack_from(f"<{cnt_ids}{fmt[1]}", mm, hit))
                             a = hit
                         else:
                             leading = []
@@ -1030,7 +1039,9 @@ def scan_model_token_runs(
                         w, s = (8, 1) if (width == 4 and stride == 2) else (width, stride)
                         key = hashlib.sha256(struct.pack(f"<{len(ids)}i", *ids)).hexdigest()
                         if key in runs:
-                            seen = [runs[key]["offset"]] + [c["offset"] for c in runs[key]["copies"]]
+                            seen = [runs[key]["offset"]] + [
+                                c["offset"] for c in runs[key]["copies"]
+                            ]
                             if a not in seen:
                                 runs[key]["copies"].append({"offset": a, "width": w, "stride": s})
                             continue
@@ -1344,7 +1355,7 @@ def analyze_memory_path(
 
 
 def console_progress(write=None, every: float = 0.05):
-    """Return a progress(stage, done, total) callback that prints each stage at every `every` step."""
+    """Return a progress(stage, done, total) callback that prints at every `every` step."""
     import time
 
     write = write or (lambda line: print(line, file=sys.stderr, flush=True))
@@ -1361,7 +1372,9 @@ def console_progress(write=None, every: float = 0.05):
         frac = done / total
         if frac + 1e-9 >= state["next"]:
             mins = (time.time() - state["t0"]) / 60
-            write(f"  {stage}: {done / 2**30:,.2f} of {total / 2**30:,.2f} GB ({frac:.0%}, {mins:.1f} min)")
+            gb_done = done / 2**30
+            gb_total = total / 2**30
+            write(f"  {stage}: {gb_done:,.2f} of {gb_total:,.2f} GB ({frac:.0%}, {mins:.1f} min)")
             state["next"] = frac + every
 
     return cb
@@ -1372,8 +1385,11 @@ def format_report(results: list[dict[str, Any]]) -> str:
     lines: list[str] = []
     for res in results:
         dp, f = res["dump"], res["found"]
-        lines.append(f"Memory dump : {dp['path']} ({dp['size']:,} bytes, sha256 {dp['sha256'][:16]}...)")
-        lines.append(f"Model       : {res['model']['path']} (layouts checked: {', '.join(res['layouts_checked']) or 'none'})")
+        dp_size = dp["size"]
+        dp_sha = dp["sha256"][:16]
+        lines.append(f"Memory dump : {dp['path']} ({dp_size:,} bytes, sha256 {dp_sha}...)")
+        layouts_str = ", ".join(res["layouts_checked"]) or "none"
+        lines.append(f"Model       : {res['model']['path']} (layouts checked: {layouts_str})")
         lines.append("Found:")
         lines.append(f"  - Layer-0 V sessions (E2) : {f['kv_v_sessions']} session(s) "
                      f"[{f['kv_v_blocks']} block(s), {f['kv_v_cells']} cell(s)]")
