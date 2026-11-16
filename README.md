@@ -13,7 +13,7 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 | Part | State |
 |---|---|
 | Proof of concept: llama.cpp slot files, Qwen3-4B, two separate recovery methods: from the stored token IDs (E1) and from the layer-0 KV cache alone (E2); see [Terms](#terms) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
-| TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; user manual: [`docs/TokenTrail_User_Manual.pdf`](docs/TokenTrail_User_Manual.pdf); technical instructions: [`docs/tool-instructions.md`](docs/tool-instructions.md) |
+| TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; see the user manual [`TokenTrail_User_Manual.pdf`](TokenTrail_User_Manual.pdf) |
 
 ## Terms
 
@@ -75,7 +75,7 @@ tokentrail/          the examiner tool (menu, or python -m tokentrail ingest|rec
 tokentrail.spec      PyInstaller spec; build_exe.py builds dist\tokentrail.exe on Windows
 acquisition/         Part A: capture scripts, deleted-file disk and public sample builders
 recovery/            model file check, E2 with a verdict per KV cell, key check (python -m recovery); used by the tool
-docs/                tool instructions
+TokenTrail_User_Manual.pdf  user manual of the tool
 case/                examiner cases written by the tool (git-ignored)
 tests/               unit tests (python -m unittest discover -s tests -t .), run by CI
 experiments/         one-off studies, each with its own README and results
@@ -113,6 +113,6 @@ locally and fail the CI check. Changes reach `main` through pull requests.
   ```
 
 - `.github/workflows/release.yml` then runs the tests and publishes a GitHub release with `tokentrail-v0.1.0.zip` and its SHA-256.
-- The zip holds the tool only: `tokentrail/`, `recovery/` and `poc/src/` (which the tool imports), `requirements.txt`, `docs/tool-instructions.md` and this README. Experiments, tests, PoC evidence and other repo tooling stay out.
-- To use it: unzip, `pip install -r requirements.txt`, then `python -m tokentrail` (the menu; steps in `docs/tool-instructions.md`), or `python -m recovery <model.gguf | models dir> <slot.bin>` for one slot file.
+- The zip holds the tool only: `tokentrail/`, `recovery/` and `poc/src/` (which the tool imports), `requirements.txt`, the user manual (`TokenTrail_User_Manual.pdf`) and this README. Experiments, tests, PoC evidence and other repo tooling stay out.
+- To use it: unzip, `pip install -r requirements.txt`, then `python -m tokentrail` (the menu; steps in `TokenTrail_User_Manual.pdf`), or `python -m recovery <model.gguf | models dir> <slot.bin>` for one slot file.
 - A tag that is not on `main`, or failing tests, publishes nothing.
