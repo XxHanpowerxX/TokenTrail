@@ -249,7 +249,7 @@ class MemKVTests(unittest.TestCase):
         )
 
         res = memkv.analyze_memory(dump, self.model_path, tables=self.tables)
-        self.assertEqual(res["found"]["kv_v_sessions"], 1)  # two copies deduplicated into 1 session
+        self.assertEqual(res["found"]["kv_v_sessions"], 1)  # two copies dedup into 1 session
         self.assertEqual(res["found"]["kv_v_blocks"], 2)  # part1 + part2
         sess = res["e2_sessions"][0]
         self.assertEqual(sess["cache_type"], "Q8_0")
