@@ -160,9 +160,7 @@ class MemKVTests(unittest.TestCase):
         dump = self.root / "ram_transposed.dmp"
         dump.write_bytes(noise_a + transposed_bytes + zeros + noise_b)
 
-        res = memkv.analyze_memory(
-            dump, self.model_path, tables=self.tables, ctx_sizes=[n_ctx]
-        )
+        res = memkv.analyze_memory(dump, self.model_path, tables=self.tables, ctx_sizes=[n_ctx])
         self.assertEqual(res["found"]["kv_v_sessions"], 1)
         self.assertEqual(res["found"]["kv_v_cells"], len(CONV))
         self.assertTrue(any("F16(transposed" in s for s in res["layouts_checked"]))
