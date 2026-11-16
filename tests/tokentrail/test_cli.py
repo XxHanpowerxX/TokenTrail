@@ -4,6 +4,7 @@ import contextlib
 import gc
 import json
 import os
+import re
 import io
 import shutil
 import struct
@@ -454,13 +455,11 @@ class Pipeline(unittest.TestCase):
         run("report", "--case", str(self.case))
         page = (self.case / "case.html").read_text(encoding="utf-8")
         conv = page[
-            page.index("<h2>Fully reconstructed conversations</h2>") : page.index(
-                "<h2>Recovered from memory images</h2>"
-            )
+            page.index(
+                '<h2 id="conversations">Fully reconstructed conversations</h2>'
+            ) : page.index("<h2 id='memory'>Recovered from memory images</h2>")
         ]
-        self.assertEqual(
-            conv.count("<h3>Conversation "), 1
-        )  # the copy is merged into the full chat
+        self.assertEqual(conv.count("'>Conversation "), 1)  # the copy is merged into the full chat
         for s in (
             "Found in 2 copies in memory images",
             "I01-mem-tok-00000 (RAM, byte 0x64)",
@@ -775,10 +774,10 @@ class ReportSections(SlotCase):
         )
         page = (self.case / "case.html").read_text(encoding="utf-8")
         for s in (
-            "<h2>Keyword hits</h2>",
+            '<h2 id="keyword-hits">Keyword hits</h2>',
             "<mark>there</mark>",
             "<b>absent</b>: 0",
-            "<h2>Model check</h2>",
+            '<h2 id="model-check">Model check</h2>',
             "Median gap V",
             "Model shape",
             "Layers",
@@ -793,14 +792,25 @@ class ReportSections(SlotCase):
         order = [
             page.index(h)
             for h in (
-                "<h2>Summary</h2>",
-                "<h2>Appendix: examiner activity log</h2>",
-                "<h2>Glossary terms</h2>",
-                "<h2>Fully reconstructed conversations</h2>",
+                '<h2 id="contents">Table of contents</h2>',
+                '<h2 id="summary">Summary</h2>',
+                '<h2 id="activity-log">Appendix: examiner activity log</h2>',
+                '<h2 id="glossary">Glossary terms</h2>',
+                '<h2 id="conversations">Fully reconstructed conversations</h2>',
             )
         ]
         self.assertEqual(order, sorted(order))
         self.assertIn("<tr><th>Item</th><th>Description</th></tr>", page)
+        # every link in the table of contents points at an anchor in the report
+        toc = page[page.index('<nav class="toc"') : page.index("</nav>")]
+        links = re.findall(r'href="#([^"]+)"', toc)
+        self.assertIn("conversation-1", links)
+        for anchor in links:
+            self.assertRegex(page, f"id=[\"']{anchor}[\"']")
+        # logo next to the title, no tool version anywhere
+        self.assertIn('<img class="logo" src="data:image/png;base64,', page)
+        self.assertNotRegex(page, r"TokenTrail \d")
+        self.assertNotIn("tool_version", (self.case / "case.json").read_text(encoding="utf-8"))
 
     def test_refused_model_shows_every_candidate(self):
         with mock.patch("recovery.fingerprint.fingerprint", fake_fingerprint("no_match")):
