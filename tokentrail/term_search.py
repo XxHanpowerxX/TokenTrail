@@ -79,7 +79,13 @@ class TokenAlignment:
     to token positions (pos) and vice versa.
     """
 
-    def __init__(self, model: Any, ids: list[int], start_pos: int = 0, target_text: Optional[str] = None):
+    def __init__(
+        self,
+        model: Any,
+        ids: list[int],
+        start_pos: int = 0,
+        target_text: Optional[str] = None,
+    ):
         self.model = model
         self.ids = [int(x) for x in ids]
         self.start_pos = start_pos
@@ -135,7 +141,9 @@ class TokenAlignment:
             cur = end_char
         self.full_text = "".join(buf)
 
-    def find_token_for_char(self, char_idx: int) -> tuple[Optional[int], Optional[int], Optional[str]]:
+    def find_token_for_char(
+        self, char_idx: int
+    ) -> tuple[Optional[int], Optional[int], Optional[str]]:
         """Given a character offset in full_text, return (token_pos, token_id, token_text)."""
         if not self.spans:
             return None, None, None
@@ -323,7 +331,9 @@ def search_decoded_transcripts(
                     aligner = None
                     if item_tokens and rec_model and 0 <= t_start < len(item_tokens):
                         turn_ids = item_tokens[t_start:t_end]
-                        aligner = TokenAlignment(rec_model, turn_ids, start_pos=t_start, target_text=body)
+                        aligner = TokenAlignment(
+                            rec_model, turn_ids, start_pos=t_start, target_text=body
+                        )
 
                     for term in terms:
                         term_needle = term if case_sensitive else term.lower()
@@ -421,7 +431,9 @@ def search_decoded_transcripts(
                         aligner = None
                         if sess_tokens and mem_model and 0 <= t_start < len(sess_tokens):
                             turn_ids = sess_tokens[t_start:t_end]
-                            aligner = TokenAlignment(mem_model, turn_ids, start_pos=t_start, target_text=body)
+                            aligner = TokenAlignment(
+                                mem_model, turn_ids, start_pos=t_start, target_text=body
+                            )
 
                         for term in terms:
                             term_needle = term if case_sensitive else term.lower()
@@ -564,7 +576,10 @@ def search_carved_data(
                 seen_carved_paths.add(p.resolve())
 
         # A. Carved slot files (llama_slot / llama_session)
-        if kind in ("llama_slot", "llama_session") or (slot_file_path and slot_file_path.name.endswith(".slot.bin")):
+        is_slot = kind in ("llama_slot", "llama_session") or (
+            slot_file_path and slot_file_path.name.endswith(".slot.bin")
+        )
+        if is_slot:
             ext = it.get("extraction") or {}
             tokens = ext.get("tokens") or []
             tokens_offset = ext.get("tokens_offset", 12)
@@ -726,7 +741,10 @@ def search_carved_data(
                         char_offset=at,
                         method="carved_text",
                         context=ctx,
-                        notes={"carved_path": carved_path, "container_offset": item_container_offset},
+                        notes={
+                            "carved_path": carved_path,
+                            "container_offset": item_container_offset,
+                        },
                     )
                     hits.append(hit)
                     start_search = at + 1
@@ -875,7 +893,8 @@ def _search_raw_carved_file(
             ctx_a = max(0, pos - CONTEXT_CHARS * (2 if enc != "utf-8" else 1))
             ctx_b = min(len(data), pos + len(pat) + CONTEXT_CHARS * (2 if enc != "utf-8" else 1))
             try:
-                ctx_str = data[ctx_a:ctx_b].decode(enc, errors="replace").replace("\n", " ").replace("\x00", "")
+                dec = data[ctx_a:ctx_b].decode(enc, errors="replace")
+                ctx_str = dec.replace("\n", " ").replace("\x00", "")
             except Exception:
                 ctx_str = f"<raw bytes at offset {pos}>"
 
@@ -1004,15 +1023,30 @@ def main(argv: list[str] | None = None) -> int:
     """CLI runner for term search."""
     parser = argparse.ArgumentParser(
         prog="tokentrail.term_search",
-        description="Search decoded transcripts and carved data with source file/offset and token position.",
+        description=(
+            "Search decoded transcripts and carved data with source file/offset "
+            "and token position."
+        ),
     )
-    parser.add_argument("--case", "-c", required=True, help="Path to case folder or case name (e.g. case01)")
-    parser.add_argument("--terms", "-t", nargs="+", required=True, help="Search terms (keywords)")
-    parser.add_argument("--model", "-m", help="Path to GGUF model file for exact token-to-char alignment")
+    parser.add_argument(
+        "--case", "-c", required=True, help="Path to case folder or case name (e.g. case01)"
+    )
+    parser.add_argument(
+        "--terms", "-t", nargs="+", required=True, help="Search terms (keywords)"
+    )
+    parser.add_argument(
+        "--model", "-m", help="Path to GGUF model file for exact token-to-char alignment"
+    )
     parser.add_argument("--carved-only", action="store_true", help="Search only carved data")
-    parser.add_argument("--transcripts-only", action="store_true", help="Search only decoded transcripts")
-    parser.add_argument("--case-sensitive", action="store_true", help="Perform case-sensitive search")
-    parser.add_argument("--max-hits", type=int, default=DEFAULT_MAX_HITS, help="Max hits per term (default 100)")
+    parser.add_argument(
+        "--transcripts-only", action="store_true", help="Search only decoded transcripts"
+    )
+    parser.add_argument(
+        "--case-sensitive", action="store_true", help="Perform case-sensitive search"
+    )
+    parser.add_argument(
+        "--max-hits", type=int, default=DEFAULT_MAX_HITS, help="Max hits per term (default 100)"
+    )
     parser.add_argument("--json", action="store_true", help="Output results in JSON format")
     parser.add_argument("--out", "-o", help="Write JSON results to file path")
 
@@ -1041,13 +1075,18 @@ def main(argv: list[str] | None = None) -> int:
 
     # Human-readable table output
     print(f"\nSearch Results for: {', '.join(res['terms'])}")
-    print(f"Total hits: {res['total_hits']} (Transcripts: {res['transcript_hits_count']}, Carved: {res['carved_hits_count']})\n")
+    tx_cnt = res["transcript_hits_count"]
+    cv_cnt = res["carved_hits_count"]
+    print(f"Total hits: {res['total_hits']} (Transcripts: {tx_cnt}, Carved: {cv_cnt})\n")
 
     if not res["total_hits"]:
         print("No hits found.")
         return 0
 
-    header = f"{'TERM':<12} | {'TARGET':<18} | {'ITEM':<16} | {'TOKEN POS':<9} | {'BYTE OFFSET':<12} | {'SOURCE FILE':<24} | {'CONTEXT'}"
+    header = (
+        f"{'TERM':<12} | {'TARGET':<18} | {'ITEM':<16} | {'TOKEN POS':<9} | "
+        f"{'BYTE OFFSET':<12} | {'SOURCE FILE':<24} | {'CONTEXT'}"
+    )
     print(header)
     print("-" * len(header))
 
