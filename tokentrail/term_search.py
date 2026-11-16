@@ -26,7 +26,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from tokentrail import VERSION
 from tokentrail.case import Case, resolve, utc_now, write_json
 from tokentrail.extract import SlotExtraction, parse_slot_file
 from tokentrail import tokens as _tokens
@@ -918,7 +917,6 @@ def search_terms(
     Returns:
       {
         "utc": ISO-8601 timestamp,
-        "tool_version": VERSION,
         "terms": list of queried terms,
         "total_hits": int,
         "transcript_hits": list of TermHit dicts,
@@ -987,7 +985,6 @@ def search_terms(
 
     return {
         "utc": utc_now(),
-        "tool_version": VERSION,
         "terms": clean_terms,
         "case": str(case.root) if case else str(case_or_path),
         "total_hits": len(all_hits),

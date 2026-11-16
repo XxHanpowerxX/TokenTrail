@@ -51,7 +51,6 @@ from typing import Optional
 from tokentrail import extract as tt  # the extractor
 
 TOOL = "tokentrail-acquire"
-TOOL_VERSION = "0.1"
 
 # Byte signatures (on-disk / in-memory representations).
 SIG_GGSN = struct.pack("<I", tt.MAGIC_GGSN)   # llama session file
@@ -730,7 +729,7 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
         raise FileNotFoundError(path)
 
     manifest = {
-        "tool": TOOL, "tool_version": TOOL_VERSION,
+        "tool": TOOL,
         "acquired_utc": _utc_now(),
         "input": str(path), "input_size": path.stat().st_size,
     }
@@ -841,7 +840,7 @@ def main() -> int:
         if args.out:
             collect_items(items, args.out)
         manifest = {
-            "tool": TOOL, "tool_version": TOOL_VERSION, "acquired_utc": _utc_now(),
+            "tool": TOOL, "acquired_utc": _utc_now(),
             "mode": "auto-triage",
             "roots": args.root or ["<live machine>"],
             "scanned_locations": scanned,

@@ -34,7 +34,7 @@ def main() -> int:
         run(py, "-m", "unittest", "discover", "-s", "tests", "-t", ".")
     run(py, "-m", "PyInstaller", "--noconfirm", "--clean", "tokentrail.spec")
     exe = ROOT / "dist" / ("tokentrail.exe" if sys.platform == "win32" else "tokentrail")
-    run(str(exe), "--version")
+    run(str(exe), "--help")
     print(f"\nBuilt {exe}\nSHA-256 {hashlib.sha256(exe.read_bytes()).hexdigest()}")
     return 0
 
