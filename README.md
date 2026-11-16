@@ -13,7 +13,7 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 | Part | State |
 |---|---|
 | Proof of concept: llama.cpp slot files, Qwen3-4B, two separate recovery methods: from the stored token IDs (E1) and from the layer-0 KV cache alone (E2); see [Terms](#terms) | Done. 100% token recovery on 16 files, see [`poc/README.md`](poc/README.md) |
-| TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; see [`docs/tool-instructions.md`](docs/tool-instructions.md) |
+| TokenTrail tool (ingest, carve, recover, report) | `tokentrail.exe` with a menu (or `python -m tokentrail`), HTML report; user manual: [`docs/TokenTrail_User_Manual.pdf`](docs/TokenTrail_User_Manual.pdf); technical instructions: [`docs/tool-instructions.md`](docs/tool-instructions.md) |
 
 ## Terms
 
