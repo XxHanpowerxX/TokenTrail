@@ -605,6 +605,31 @@ def cmd_report(a) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- search
+def cmd_search(a) -> int:
+    """CLI wrapper of term_search."""
+    from tokentrail import term_search
+
+    args = ["--case", a.case]
+    if a.terms:
+        args += ["--terms"] + a.terms
+    if a.model:
+        args += ["--model", a.model]
+    if a.carved_only:
+        args.append("--carved-only")
+    if a.transcripts_only:
+        args.append("--transcripts-only")
+    if a.case_sensitive:
+        args.append("--case-sensitive")
+    if a.max_hits:
+        args += ["--max-hits", str(a.max_hits)]
+    if a.json:
+        args.append("--json")
+    if a.out:
+        args += ["--out", a.out]
+    return term_search.main(args)
+
+
 # --------------------------------------------------------------------------- main
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and run one subcommand."""
@@ -655,6 +680,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--raw", action="store_true",
                    help="also search the raw evidence bytes (UTF-8 and UTF-16LE; slow on large images)")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("search", help="search decoded transcripts and carved data for terms")
+    p.add_argument("--case", "-c", required=True, help="case name (case01) or folder path")
+    p.add_argument("--terms", "-t", nargs="+", required=True, help="search terms (keywords)")
+    p.add_argument("--model", "-m", help="GGUF model file for exact token alignment")
+    p.add_argument("--carved-only", action="store_true", help="search only carved data")
+    p.add_argument(
+        "--transcripts-only", action="store_true", help="search only decoded transcripts"
+    )
+    p.add_argument("--case-sensitive", action="store_true", help="perform case-sensitive search")
+    p.add_argument("--max-hits", type=int, default=100, help="max hits per term (default 100)")
+    p.add_argument("--json", action="store_true", help="output results in JSON format")
+    p.add_argument("--out", "-o", help="write JSON results to file path")
+    p.set_defaults(func=cmd_search)
 
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
