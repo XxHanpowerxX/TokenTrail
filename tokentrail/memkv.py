@@ -540,6 +540,203 @@ def _scan_layout(
     return blocks
 
 
+COMMON_TRANSPOSED_CTX_SIZES = [4096, 2048, 8192, 16384, 1024, 512, 32768, 65536]
+
+
+def _detect_ctx_size(dump_path: Path) -> int | None:
+    """Attempt to detect n_ctx from an adjacent manifest.json or runner command line."""
+    for cand_dir in (dump_path.parent, dump_path.parent.parent):
+        man_path = cand_dir / "manifest.json"
+        if man_path.exists():
+            try:
+                data = json.loads(man_path.read_text(encoding="utf-8"))
+                if "ctx" in data and isinstance(data["ctx"], int):
+                    return data["ctx"]
+                cmd = (data.get("runner") or {}).get("CommandLine", "")
+                m = re.search(r"--ctx(?:-size|\s+)(\d+)", cmd)
+                if m:
+                    return int(m.group(1))
+            except Exception:
+                pass
+    return None
+
+
+def _read_transposed_f16(
+    mm,
+    start_off: int,
+    k_cols: int,
+    kv_dim: int,
+    stride_bytes: int,
+) -> np.ndarray:
+    """Extract `k_cols` consecutive columns starting at `start_off`.
+
+    Returns float32 array of shape (k_cols, kv_dim).
+    """
+    rows = [
+        np.frombuffer(
+            mm[start_off + d * stride_bytes : start_off + d * stride_bytes + k_cols * 2],
+            dtype=np.float16,
+        )
+        for d in range(kv_dim)
+    ]
+    return np.stack(rows, axis=0).T.astype(np.float32)
+
+
+def _scan_transposed_f16(
+    mm,
+    file_size: int,
+    table,
+    n_ctx: int,
+    kv_dim: int,
+    min_cells: int,
+    progress=None,
+) -> list[KVBlock]:
+    """Scan memory for layer-0 V cache stored in transposed F16 layout (--flash-attn off)."""
+    stride_bytes = n_ctx * 2
+    tensor_bytes = kv_dim * stride_bytes
+    if file_size < tensor_bytes:
+        return []
+
+    match_tol = F16_MATCH_TOL
+    idx = prefix_index(table, match_tol, q8=False)
+    blocks: list[KVBlock] = []
+    covered: list[tuple[int, int]] = []
+    step = CHUNK_BYTES
+    overlap = idx.dims * stride_bytes
+
+    def is_covered(o: int) -> bool:
+        return any(a <= o < b for a, b in covered)
+
+    with np.errstate(all="ignore"):
+        for chunk_start in range(0, file_size, step):
+            chunk_end = min(file_size, chunk_start + step + overlap)
+            if chunk_end - chunk_start < overlap:
+                break
+            chunk = memoryview(mm)[chunk_start:chunk_end]
+            cand_rel: list[int] = []
+
+            for phase in (0, 1):
+                n_u16 = (len(chunk) - phase) // 2
+                m_cols = n_u16 - idx.dims * n_ctx
+                if m_cols <= 0:
+                    continue
+                u = np.frombuffer(chunk[phase : phase + n_u16 * 2], dtype=np.uint16)
+                fin = (u & 0x7C00) != 0x7C00
+                x32 = np.where(fin, u, 0).view(np.float16).astype(np.float32)
+
+                b = np.floor(np.where(fin, x32, np.float32(1e30)) / np.float32(idx.step))
+                b = (np.clip(b, -128, 127) + 128).astype(np.uint64)
+                key = b[:m_cols].copy()
+                for d in range(1, idx.dims):
+                    key |= b[d * n_ctx : d * n_ctx + m_cols] << np.uint64(8 * d)
+
+                cand = _lookup(idx, key)
+                if len(cand):
+                    cand_rel.extend(phase + int(c) * 2 for c in cand)
+
+            cand_abs = sorted({chunk_start + r for r in cand_rel})
+            cand_abs = [o for o in cand_abs if not is_covered(o)]
+
+            for hit_off in cand_abs:
+                if is_covered(hit_off):
+                    continue
+                if hit_off + (kv_dim - 1) * stride_bytes + 2 > file_size:
+                    continue
+
+                try:
+                    col = _read_transposed_f16(mm, hit_off, 1, kv_dim, stride_bytes)
+                    err = _min_rel_errors(table, col, match_tol)[0]
+                except Exception:
+                    continue
+
+                if err > match_tol:
+                    continue
+
+                # Expand backward
+                back_cols: list[np.ndarray] = []
+                back_errs: list[np.ndarray] = []
+                cur = hit_off - 2
+                while cur >= 0:
+                    rel_col_back = (hit_off - cur) // 2
+                    if rel_col_back >= n_ctx:
+                        break
+                    n_back = min(64, (cur // 2) + 1, n_ctx - rel_col_back)
+                    if n_back <= 0:
+                        break
+                    batch_start = cur - (n_back - 1) * 2
+                    batch = _read_transposed_f16(mm, batch_start, n_back, kv_dim, stride_bytes)
+                    errs = _min_rel_errors(table, batch, match_tol)
+                    bad = np.flatnonzero((errs > match_tol) | ~np.isfinite(errs))
+                    if len(bad):
+                        stop_idx = int(bad[-1])
+                        keep = n_back - 1 - stop_idx
+                        if keep > 0:
+                            back_cols.append(batch[stop_idx + 1 :])
+                            back_errs.append(errs[stop_idx + 1 :])
+                        cur = batch_start + (stop_idx + 1) * 2
+                        break
+                    else:
+                        back_cols.append(batch)
+                        back_errs.append(errs)
+                        cur = batch_start - 2
+                s_off = cur
+
+                # Expand forward
+                fwd_cols: list[np.ndarray] = []
+                fwd_errs: list[np.ndarray] = []
+                cur = hit_off
+                while cur + 2 <= file_size:
+                    rel_col_fwd = (cur - s_off) // 2
+                    if rel_col_fwd >= n_ctx:
+                        break
+                    n_fwd = min(64, (file_size - cur) // 2, n_ctx - rel_col_fwd)
+                    if n_fwd <= 0:
+                        break
+                    batch = _read_transposed_f16(mm, cur, n_fwd, kv_dim, stride_bytes)
+                    errs = _min_rel_errors(table, batch, match_tol)
+                    bad = np.flatnonzero((errs > match_tol) | ~np.isfinite(errs))
+                    if len(bad):
+                        keep = int(bad[0])
+                        if keep > 0:
+                            fwd_cols.append(batch[:keep])
+                            fwd_errs.append(errs[:keep])
+                        cur += keep * 2
+                        break
+                    else:
+                        fwd_cols.append(batch)
+                        fwd_errs.append(errs)
+                        cur += n_fwd * 2
+                e_off = cur
+
+                if back_cols:
+                    back_cols.reverse()
+                    back_errs.reverse()
+                    run_rows = np.concatenate(back_cols + fwd_cols, axis=0)
+                    run_errs = np.concatenate(back_errs + fwd_errs, axis=0)
+                else:
+                    run_rows = np.concatenate(fwd_cols, axis=0)
+                    run_errs = np.concatenate(fwd_errs, axis=0)
+
+                covered.append((s_off, e_off))
+                if len(run_rows) >= min_cells:
+                    blocks.append(
+                        KVBlock(
+                            start=s_off,
+                            end=e_off,
+                            v_type="F16",
+                            n_rot_v=0,
+                            row_bytes=2,
+                            rows=run_rows,
+                            rel_dists=run_errs,
+                        )
+                    )
+
+            if progress is not None:
+                progress(min(chunk_start + step, file_size), file_size)
+
+    return blocks
+
+
 def q8_rot_for_model(m) -> int:
     """Return llama.cpp's Hadamard rotation width for Q8_0 V cache given `m.head_dim`."""
     if m.head_dim >= 64:
@@ -556,13 +753,14 @@ def scan_kv_blocks(
     *,
     min_cells: int = DEFAULT_MIN_KV_CELLS,
     progress=None,
+    ctx_sizes: list[int] | None = None,
 ) -> tuple[list[KVBlock], list[str]]:
     """Scan a RAM / process dump for contiguous layer-0 V-row blocks matching `m`.
 
     `progress(stage, done_bytes, total_bytes)`, if given, reports each layout's scan.
 
-    Checks non-transposed F16 (`n_rot_v=0`) and, when `kv_dim % 32 == 0`, Hadamard-rotated Q8_0.
-    Returns `(blocks, checked_layouts)`.
+    Checks non-transposed F16 (`n_rot_v=0`), Hadamard-rotated Q8_0, and transposed F16
+    (`--flash-attn off`). Returns `(blocks, checked_layouts)`.
     """
     kv_dim = m.n_head_kv * m.head_dim
     layouts: list[tuple[str, int]] = [("F16", 0)]
@@ -579,6 +777,7 @@ def scan_kv_blocks(
     with open(p, "rb") as f:
         mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         try:
+            # 1. Non-transposed layouts (F16 and rotated Q8_0)
             for vt, nr in layouts:
                 table = tables.for_cache(vt, nr)
                 cb = None
@@ -586,6 +785,30 @@ def scan_kv_blocks(
                     def cb(done, total, _vt=vt):
                         progress(f"working memory ({_vt})", done, total)
                 blocks.extend(_scan_layout(mm, size, table, vt, nr, kv_dim, min_cells, cb))
+
+            # 2. Transposed F16 layout (--flash-attn off)
+            detected_ctx = _detect_ctx_size(p)
+            cands_ctx = list(ctx_sizes or [])
+            if detected_ctx and detected_ctx not in cands_ctx:
+                cands_ctx.append(detected_ctx)
+            for sz in COMMON_TRANSPOSED_CTX_SIZES:
+                if sz not in cands_ctx and sz * kv_dim * 2 <= size:
+                    cands_ctx.append(sz)
+
+            f16_table = tables.for_cache("F16", 0)
+            for c_ctx in cands_ctx:
+                lbl = f"F16(transposed,ctx={c_ctx})"
+                checked.append(lbl)
+                cb = None
+                if progress is not None:
+                    def cb(done, total, _lbl=lbl):
+                        progress(f"working memory ({_lbl})", done, total)
+                t_blocks = _scan_transposed_f16(
+                    mm, size, f16_table, c_ctx, kv_dim, min_cells, cb
+                )
+                if t_blocks:
+                    blocks.extend(t_blocks)
+                    break
         finally:
             mm.close()
     blocks.sort(key=lambda b: (b.start, b.v_type))
@@ -906,6 +1129,7 @@ def analyze_memory(
     min_token_run: int = DEFAULT_MIN_TOKEN_RUN,
     dump_sha256: str | None = None,
     progress=None,
+    ctx_sizes: list[int] | None = None,
 ) -> dict[str, Any]:
     """Run best-effort RAM recovery on one memory dump file against one GGUF model.
 
@@ -951,7 +1175,9 @@ def analyze_memory(
         if tables is None:
             say("building or loading the model's table", 0, 1)
         tbl = tables if tables is not None else load_tables(m, cache or tables_path(m_sha), m_sha)
-        blocks, layouts_checked = scan_kv_blocks(dp, m, tbl, min_cells=min_kv_cells, progress=progress)
+        blocks, layouts_checked = scan_kv_blocks(
+            dp, m, tbl, min_cells=min_kv_cells, progress=progress, ctx_sizes=ctx_sizes
+        )
         blocks_found = len(blocks)
         grouped = group_kv_sessions(blocks, max_gap_cells=max_gap_cells)
         for idx, sess in enumerate(grouped):
@@ -1036,7 +1262,7 @@ def analyze_memory(
         checked_desc = ", ".join(layouts_checked) or "none"
         not_found.append(
             f"No header-less layer-0 V-row blocks matching {mp.name} ({checked_desc}). "
-            "Possible causes: GPU offload (VRAM), Flash-Attention-off transposed V, or cleared/overwritten cache."
+            "Possible causes: GPU offload (VRAM) or cleared/overwritten cache."
         )
     if found["token_runs"] == 0:
         not_found.append(
