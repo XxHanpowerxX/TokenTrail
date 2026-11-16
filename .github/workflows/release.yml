@@ -29,7 +29,7 @@ jobs:
           name="tokentrail-$GITHUB_REF_NAME"
           git archive --format=zip --prefix="$name/" -o "$name.zip" "$GITHUB_SHA" \
             README.md requirements.txt tokentrail recovery poc/src poc/requirements.txt \
-            docs/tool-instructions.md
+            TokenTrail_User_Manual.pdf
           sha256sum "$name.zip" > "$name.zip.sha256"
 
       - name: Publish
