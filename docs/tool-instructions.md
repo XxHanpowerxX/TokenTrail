@@ -190,6 +190,22 @@ Recover (2) → path to the .gguf → carved slots (as above) + memkv on the mem
 Report (3) → "Recovered from memory images"
 ```
 
+**A full RAM image: run Volatility first.** A RAM image keeps memory in physical-page order, so the
+engine's KV cache is scattered across 4 KB pages, and memkv's E2 finds only fragments of it. Volatility
+can write the engine's memory back in the process's own order, and E2 then recovers the whole cache
+([#65](https://github.com/XxHanpowerxX/TokenTrail/issues/65)). This does not apply to a process dump
+(`.dmp` of the engine), which is already in that order.
+
+1. Find the engine's process (Ollama: `llama-server`; LM Studio: its `llama-server.exe` runner):
+   `vol -f <image> windows.pslist`
+2. Dump its memory: `vol -f <image> -o <folder> windows.memmap --pid <PID> --dump`. That writes `pid.<PID>.dmp`.
+3. Ingest that file as **Memory image** (hash the original image too, for the chain of custody), then Recover
+   as usual.
+
+On the team's Ollama VM image, E2 recovered 5 of 20 canaries from the raw image and 20 of 20 from
+Volatility's dump of `llama-server`; E1 was nearly complete either way
+([`experiments/comparison/`](../experiments/comparison/README.md)).
+
 ```
 I01-memory  scanning the memory image for header-less KV rows and token arrays (memkv; large images take a while) ...
   building or loading the model's table ...
