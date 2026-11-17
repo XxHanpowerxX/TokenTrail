@@ -8,6 +8,16 @@ only the KV cache remains, recovers the tokens from the layer-0 key/value tensor
 ICT3215 Digital Forensics project, Singapore Institute of Technology (group PA-G_1):
 Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 
+## Download
+
+| File | What it is |
+|---|---|
+| [**tokentrail.exe**](https://github.com/XxHanpowerxX/TokenTrail/releases/latest/download/tokentrail.exe) | The tool, ready to run on Windows 10/11 (64-bit); no Python needed. Put it in a folder of its own on a writable drive (not the evidence drive) and double-click it. SHA-256: [tokentrail.exe.sha256](https://github.com/XxHanpowerxX/TokenTrail/releases/latest/download/tokentrail.exe.sha256) |
+| [**Source code (zip)**](https://github.com/XxHanpowerxX/TokenTrail/releases/download/v1.0.0/tokentrail-v1.0.0.zip) | The tool's source for v1.0.0: `pip install -r requirements.txt`, then `python -m tokentrail`. SHA-256: [tokentrail-v1.0.0.zip.sha256](https://github.com/XxHanpowerxX/TokenTrail/releases/download/v1.0.0/tokentrail-v1.0.0.zip.sha256) |
+| [**User manual (PDF)**](TokenTrail_User_Manual.pdf) | Installation, the menu, the workflow for each evidence type, the report, troubleshooting |
+
+All versions: [Releases](https://github.com/XxHanpowerxX/TokenTrail/releases).
+
 ## Status
 
 | Part | State |
@@ -119,3 +129,4 @@ locally and fail the CI check. Changes reach `main` through pull requests.
 - The zip holds the tool only: `tokentrail/`, `recovery/` and `poc/src/` (which the tool imports), `requirements.txt`, the user manual (`TokenTrail_User_Manual.pdf`) and this README. Experiments, tests, PoC evidence and other repo tooling stay out.
 - To use the binary: download `tokentrail.exe` into a folder of its own and run it (steps in the user manual). To use the source: unzip, `pip install -r requirements.txt`, then `python -m tokentrail` (the menu; steps in `TokenTrail_User_Manual.pdf`), or `python -m recovery <model.gguf | models dir> <slot.bin>` for one slot file.
 - A tag that is not on `main`, or failing tests, publishes nothing.
+- When `TokenTrail_User_Manual.pdf` changes on `main`, `.github/workflows/release-manual.yml` replaces the manual on the latest release, so the two stay the same.
