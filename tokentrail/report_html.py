@@ -169,6 +169,12 @@ def build(case: Case, search: dict | None = None) -> dict:
     memory = case.memory_results()
     mem_convs, mem_other = memory_conversations(memory)
     convs = merge(recovered + mem_convs)
+    timeline = []  # file-system times of the items found as files (carved items have none)
+    for it in items:
+        for k, what in (("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened")):
+            if it.get(k) is not None:
+                timeline.append((it[k], it["id"], it["source"], what))
+    timeline.sort()
     actions = case.actions()
     bad_manifests = []  # ingests whose manifest is gone or differs from the hash logged when it was written
     for a in actions:
@@ -183,7 +189,7 @@ def build(case: Case, search: dict | None = None) -> dict:
             "log_entries": len(actions), "log_last_sha256": case._last_line_sha(),
             "bad_manifests": bad_manifests,
             "actions": actions, "ingests": case.manifests(), "items": items,
-            "recovered": recovered, "conversations": convs, "search": search,
+            "recovered": recovered, "conversations": convs, "search": search, "timeline": timeline,
             "memory": memory, "memory_conversations": mem_convs, "memory_other": mem_other}
 
 
@@ -512,7 +518,8 @@ def _contents(rep: dict, n_convs: int, tamper: bool) -> str:
         entries.append(("memory", "Recovered from memory images", []))
     entries += [("sessions", "Recovered sessions", [("transcripts", "Transcript per session")]),
                 ("model-check", "Model check", []), ("keyword-hits", "Keyword hits", []),
-                ("evidence", "Evidence and integrity", []), ("limits", "What this report cannot show", [])]
+                ("evidence", "Evidence and integrity", []), ("timeline", "Timeline", []),
+                ("limits", "What this report cannot show", [])]
 
     def link(i, t):
         return f'<a href="#{i}">{html.escape(t)}</a>'
@@ -626,6 +633,8 @@ def render(rep: dict) -> str:
     models = "".join(f"<tr><td><code>{e(p)}</code></td><td><code class='hash'>{e(s)}</code></td></tr>"
                      for p, s in used)
 
+    tl = "".join(f"<tr><td>{_when(t)}</td><td>{e(item)}</td><td><code>{e(src)}</code></td><td>{e(what)}</td></tr>"
+                 for t, item, src, what in rep["timeline"])
     per_session = "".join(_session(r, rep["items"]) for r in rec)
     checks = "".join(_model_check(r) for r in rec)
     acts = "".join(f"<tr><td>{_when(x['utc'])}</td><td>{e(x['action'])}</td><td>{e(x['user'])}@{e(x['host'])}</td>"
@@ -727,6 +736,12 @@ same model.</p>
 <table><tr><th>Item</th><th>What it is</th><th>Where</th><th>Size</th><th>SHA-256</th></tr>{itm}</table>
 <h3>Model used for recovery</h3>
 {f"<table><tr><th>Model file</th><th>SHA-256</th></tr>{models}</table>" if models else "<p>None yet.</p>"}
+
+<h2 id="timeline">Timeline</h2>
+<p class="muted">File times (modified, metadata changed, opened) of every item found as a file, from the
+evidence's file system. Items carved out of an image have no file times.</p>
+{f"<table><tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>{tl}</table>" if tl
+ else "<p>No item was found as a file, so there are no file times.</p>"}
 
 <h2 id="limits">What this report cannot show</h2>
 <ul>{''.join(f'<li>{e(x)}</li>' for x in LIMITS)}</ul>

@@ -787,7 +787,14 @@ class ReportSections(SlotCase):
             "s.slot",
         ):
             self.assertIn(s, page)
-        self.assertNotIn("<h2>Timeline</h2>", page)
+        tl = page[page.index('<h2 id="timeline">Timeline</h2>') : page.index('<h2 id="limits">')]
+        self.assertIn("<tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>", tl)
+        for event in ("modified", "changed (metadata)", "opened"):
+            self.assertIn(
+                f"<td>I01-fs-00000</td><td><code>{self.ev / 's.slot'}</code></td><td>{event}</td>",
+                tl,
+            )
+        self.assertIn('href="#timeline"', page)
         self.assertNotIn("How was this recovered?", page)
         order = [
             page.index(h)
