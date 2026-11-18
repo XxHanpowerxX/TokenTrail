@@ -1,0 +1,90 @@
+name: Release refresh
+
+# Rebuild an existing release from the selected commit of main without changing its version:
+# Actions > Release refresh > Run workflow on main, with the version (e.g. v1.0.0).
+# The tag moves to that commit, and the binary, source zip, their SHA-256 files and the manual are
+# replaced on the release. Tests and the Windows smoke test run first, as for a new release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release to rebuild, e.g. v1.0.0"
+        required: true
+        default: "v1.0.0"
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  exe:
+    needs: tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: python build_exe.py
+      - name: Smoke test (ingest + report on a synthetic slot)
+        shell: pwsh
+        run: |
+          python -c "import sys; sys.path.insert(0, '.'); from tokentrail import extract as x; x._build_synthetic(__import__('pathlib').Path('smoke.slot'), x.MAGIC_GGSQ, 4, [1, 2, 3])"
+          ./dist/tokentrail.exe ingest smoke.slot --case "$env:RUNNER_TEMP\smoke" --first-name CI --last-name Smoke
+          ./dist/tokentrail.exe report --case "$env:RUNNER_TEMP\smoke"
+          if (-not (Test-Path "$env:RUNNER_TEMP\smoke\smoke.html")) { throw "no report" }
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\smoke\smoke.html" -Pattern 'id="timeline"' -Quiet)) { throw "no timeline in the report" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tokentrail-exe
+          path: dist/tokentrail.exe
+          retention-days: 1
+
+  refresh:
+    needs: [tests, exe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # to move the tag and replace release assets
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the commit is on main and the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          gh release view "$TAG" --json tagName >/dev/null
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tokentrail-exe
+
+      - name: Build
+        run: |
+          name="tokentrail-$TAG"
+          git archive --format=zip --prefix="$name/" -o "$name.zip" "$GITHUB_SHA" \
+            README.md requirements.txt tokentrail recovery poc/src poc/requirements.txt \
+            TokenTrail_User_Manual.pdf
+          sha256sum "$name.zip" > "$name.zip.sha256"
+          sha256sum tokentrail.exe > tokentrail.exe.sha256
+
+      - name: Move the tag and replace the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          gh release upload "$TAG" --clobber \
+            tokentrail.exe tokentrail.exe.sha256 \
+            "tokentrail-$TAG.zip" "tokentrail-$TAG.zip.sha256" \
+            TokenTrail_User_Manual.pdf
+          echo "rebuilt $TAG from $GITHUB_SHA"
+          cat tokentrail.exe.sha256 "tokentrail-$TAG.zip.sha256"
