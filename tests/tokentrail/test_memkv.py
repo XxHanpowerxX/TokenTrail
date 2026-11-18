@@ -172,6 +172,24 @@ class MemKVTests(unittest.TestCase):
         self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
         self.assertEqual(sess["turns"][2]["text"], " answer")
 
+    def test_saved_state_transposed_v_found_at_its_own_stride(self):
+        """LM Studio keeps saved per-chat states: V layers with a header, stride = cell count."""
+        tbl = self.tables.for_cache("F16", 0)
+        rows = tbl.rows[tbl.row_of[CONV]].astype(np.float16)
+        n, kv_dim = rows.shape
+        head = struct.pack("<iII", 1, 2, kv_dim)
+        layer1 = np.random.default_rng(5).standard_normal((kv_dim, n)).astype(np.float16)
+        noise = np.random.default_rng(9).integers(0, 256, 3001, dtype=np.uint8).tobytes()
+        dump = self.root / "ram_saved_state.dmp"
+        dump.write_bytes(noise + head + rows.T.tobytes() + head + layer1.tobytes() + noise)
+
+        res = memkv.analyze_memory(dump, self.model_path, tables=self.tables, ctx_sizes=[512])
+        self.assertEqual(res["found"]["kv_v_sessions"], 1)
+        sess = res["e2_sessions"][0]
+        self.assertEqual(sess["offset"], len(noise) + len(head))
+        self.assertEqual(sess["cells_total"], n)
+        self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
+
     def test_rows_hidden_in_dense_f16_data_are_found_and_the_rest_is_skipped(self):
         """Real memory holds MB of other 16-bit tensors in which nearly every offset passes the
         cheap shape checks. The prefix lookup must keep only offsets whose leading values are in
