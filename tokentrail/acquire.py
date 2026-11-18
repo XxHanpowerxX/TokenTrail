@@ -115,6 +115,8 @@ class EvidenceItem:
     mtime: Optional[float] = None
     atime: Optional[float] = None
     ctime: Optional[float] = None
+    crtime: Optional[float] = None    # created; only from a file-system record inside an image
+    fs_record: Optional[dict] = None  # carved item: the image's file-system record of its file
     carved_path: Optional[str] = None     # where we wrote the recovered bytes, if any
     collected_path: Optional[str] = None  # where we copied the source artifact, if any
     extraction: Optional[dict] = None     # slot token-history extraction summary
@@ -761,6 +763,11 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
             manifest["input_sha256"] = tt.sha256_file(path)
             manifest["mode"] = "image-carve+memory-scan" if mem_scan else "image-carve"
             items = acquire_image(path, out, carve_full, skip_db=skip_db)
+            if items:  # times for carved items from the image's own file system, if it has one
+                from tokentrail import fsmeta
+
+                records, fs_notes = fsmeta.records_by_offset(path)
+                manifest["filesystem"] = {"notes": fs_notes, "items_with_times": fsmeta.apply(items, records)}
             if mem_scan:
                 items += acquire_memory(path, out, anchors, min_run, vocab_size)
         else:

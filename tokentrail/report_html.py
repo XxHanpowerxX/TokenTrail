@@ -169,11 +169,16 @@ def build(case: Case, search: dict | None = None) -> dict:
     memory = case.memory_results()
     mem_convs, mem_other = memory_conversations(memory)
     convs = merge(recovered + mem_convs)
-    timeline = []  # file-system times of the items found as files (carved items have none)
+    timeline = []  # file-system times: of files, and of carved items whose file the image's file system records
     for it in items:
-        for k, what in (("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened")):
+        events = (("crtime", "created"), ("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened"))
+        rec = it.get("fs_record")
+        where = it["source"]
+        if rec:  # a carved item: name the file the image's file system records at that offset
+            where += f" = {rec['path']}" + (" (deleted)" if rec["deleted"] else "")
+        for k, what in events:
             if it.get(k) is not None:
-                timeline.append((it[k], it["id"], it["source"], what))
+                timeline.append((it[k], it["id"], where, what))
     timeline.sort()
     actions = case.actions()
     bad_manifests = []  # ingests whose manifest is gone or differs from the hash logged when it was written
@@ -739,9 +744,12 @@ same model.</p>
 
 <h2 id="timeline">Timeline</h2>
 <p class="muted">File times (modified, metadata changed, opened) of every item found as a file, from the
-evidence's file system. Items carved out of an image have no file times.</p>
+evidence's file system. An item carved out of a disk image has them only when the image's own file system
+(NTFS, ext4, FAT ...) still records the file whose data starts where the item was carved, deleted files
+included; that record's created time is shown too. Memory-scan results have no file times.</p>
 {f"<table><tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>{tl}</table>" if tl
- else "<p>No item was found as a file, so there are no file times.</p>"}
+ else "<p>No item has file times: none was found as a file, and the image's file system (if any) records "
+      "none of the carved items.</p>"}
 
 <h2 id="limits">What this report cannot show</h2>
 <ul>{''.join(f'<li>{e(x)}</li>' for x in LIMITS)}</ul>
