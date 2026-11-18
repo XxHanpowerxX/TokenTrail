@@ -172,6 +172,20 @@ class MemKVTests(unittest.TestCase):
         self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
         self.assertEqual(sess["turns"][2]["text"], " answer")
 
+    def test_transposed_v_context_size_read_from_the_dump(self):
+        """The live cache's stride is the context size, which llama.cpp logs as n_ctx = N."""
+        tbl = self.tables.for_cache("F16", 0)
+        rows = tbl.rows[tbl.row_of[CONV]].astype(np.float16)
+        tensor = np.zeros((rows.shape[1], 512), dtype=np.float16)
+        tensor[:, : len(rows)] = rows.T
+        log = b"llama_context: n_ctx_train = 40960\nllama_context: n_ctx         = 512\n"
+        dump = self.root / "ram_transposed_logged.dmp"
+        dump.write_bytes(log + bytes(2048) + tensor.tobytes() + bytes(1024))
+
+        res = memkv.analyze_memory(dump, self.model_path, tables=self.tables)
+        self.assertIn("F16(transposed,ctx=512)", res["layouts_checked"])
+        self.assertEqual(res["found"]["kv_v_cells"], len(CONV))
+
     def test_saved_state_transposed_v_found_at_its_own_stride(self):
         """LM Studio keeps saved per-chat states: V layers with a header, stride = cell count."""
         tbl = self.tables.for_cache("F16", 0)
