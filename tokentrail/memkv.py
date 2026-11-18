@@ -547,7 +547,9 @@ def _scan_layout(
     return blocks
 
 
-COMMON_TRANSPOSED_CTX_SIZES = [4096, 2048, 8192, 16384, 1024, 512, 32768, 65536]
+# Each context size tried is a full pass over the dump, so only LM Studio's default is guessed;
+# saved per-chat caches are found whatever the size (_scan_saved_transposed_f16).
+DEFAULT_TRANSPOSED_CTX = 4096
 
 
 def _detect_ctx_size(dump_path: Path) -> int | None:
@@ -827,9 +829,8 @@ def scan_kv_blocks(
             cands_ctx = list(ctx_sizes or [])
             if detected_ctx and detected_ctx not in cands_ctx:
                 cands_ctx.append(detected_ctx)
-            for sz in COMMON_TRANSPOSED_CTX_SIZES:
-                if sz not in cands_ctx and sz * kv_dim * 2 <= size:
-                    cands_ctx.append(sz)
+            if not cands_ctx:
+                cands_ctx = [DEFAULT_TRANSPOSED_CTX]
 
             f16_table = tables.for_cache("F16", 0)
             checked.append("F16(transposed,saved state)")
