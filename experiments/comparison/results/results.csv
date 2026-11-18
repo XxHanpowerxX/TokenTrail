@@ -8,8 +8,10 @@ disk_images/q8b_deleted,both q8b llama.cpp captures,tokentrail,E1,20/20,13/13,16
 disk_images/q8b_deleted,both q8b llama.cpp captures,tokentrail,E2,20/20,13/13,16/26,29/39
 lmstudio_dumps/lmstudio_q8b_think_off,lmstudio_q8b_think_off,strings,known text in the bytes,20/20,11/13,8/13,-
 lmstudio_dumps/lmstudio_q8b_think_off,lmstudio_q8b_think_off,tokentrail,E1,20/20,13/13,13/13,26/26
+lmstudio_dumps/lmstudio_q8b_think_off,lmstudio_q8b_think_off,tokentrail,E2,20/20,13/13,13/13,26/26
 lmstudio_dumps/lmstudio_q8b_think_on,lmstudio_q8b_think_on,strings,known text in the bytes,18/20,9/13,7/13,-
 lmstudio_dumps/lmstudio_q8b_think_on,lmstudio_q8b_think_on,tokentrail,E1,20/20,13/13,13/13,26/26
+lmstudio_dumps/lmstudio_q8b_think_on,lmstudio_q8b_think_on,tokentrail,E2,20/20,13/13,13/13,26/26
 ollama_dumps/ollama_q8b_think_off,ollama_q8b_think_off,strings,known text in the bytes,19/20,12/13,11/13,-
 ollama_dumps/ollama_q8b_think_off,ollama_q8b_think_off,tokentrail,E1,20/20,13/13,13/13,26/26
 ollama_dumps/ollama_q8b_think_off,ollama_q8b_think_off,tokentrail,E2,20/20,13/13,13/13,26/26

@@ -27,6 +27,7 @@ import hashlib
 import json
 import mmap
 import os
+import re
 import struct
 import sys
 from dataclasses import dataclass, field
@@ -547,7 +548,24 @@ def _scan_layout(
     return blocks
 
 
-COMMON_TRANSPOSED_CTX_SIZES = [4096, 2048, 8192, 16384, 1024, 512, 32768, 65536]
+# Each context size tried is a full pass over the dump, so sizes are read from the dump, and only
+# LM Studio's default is guessed; saved per-chat caches are found whatever the size.
+DEFAULT_TRANSPOSED_CTX = 4096
+
+
+def _ctx_sizes_in_dump(mm) -> list[int]:
+    """Context sizes the runner left in its memory: `--ctx-size N` and llama.cpp's `n_ctx = N`."""
+    found: list[int] = []
+    for needle, enc in ((b"--ctx-size", "utf-8"), ("--ctx-size".encode("utf-16-le"), "utf-16-le"),
+                        (b"n_ctx", "utf-8")):
+        i = mm.find(needle)
+        while i != -1:
+            text = bytes(mm[i : i + 64]).decode(enc, "ignore")
+            m = re.match(r"(?:--ctx-size|n_ctx)\s*=?\s*(\d+)", text)
+            if m and int(m.group(1)) not in found:  # n_ctx_train, n_ctx_seq do not match
+                found.append(int(m.group(1)))
+            i = mm.find(needle, i + 1)
+    return found
 
 
 def _detect_ctx_size(dump_path: Path) -> int | None:
@@ -744,6 +762,35 @@ def _scan_transposed_f16(
     return blocks
 
 
+def _scan_saved_transposed_f16(mm, table, kv_dim: int, min_cells: int) -> list[KVBlock]:
+    """Find saved sequence states with transposed F16 V, e.g. LM Studio's per-chat caches.
+
+    llama.cpp writes each V layer as a header (v_type 1 = F16, element size 2, kv_dim) and then
+    kv_dim rows of cell_count values, so cell_count (the stride) is the distance to the next header.
+    """
+    head = struct.pack("<iII", 1, 2, kv_dim)
+    hits, i = [], mm.find(head)
+    while i != -1:
+        hits.append(i)
+        i = mm.find(head, i + 1)
+    blocks: list[KVBlock] = []
+    for h, nxt in zip(hits, hits[1:]):
+        n_cells, rest = divmod(nxt - h - len(head), 2 * kv_dim)  # next layer's header follows
+        if rest or n_cells < min_cells:
+            continue
+        start = h + len(head)
+        first = _read_transposed_f16(mm, start, min(8, n_cells), kv_dim, 2 * n_cells)
+        if np.any(_min_rel_errors(table, first, F16_MATCH_TOL) > F16_MATCH_TOL):
+            continue  # layer 1+, or a chance pair of headers: read no further
+        rows = _read_transposed_f16(mm, start, n_cells, kv_dim, 2 * n_cells)
+        errs = _min_rel_errors(table, rows, F16_MATCH_TOL)
+        bad = np.flatnonzero(errs > F16_MATCH_TOL)
+        n_ok = int(bad[0]) if len(bad) else n_cells  # keep the matching cells from the start
+        if n_ok >= min_cells:
+            blocks.append(KVBlock(start, start + 2 * n_ok, "F16", 0, 2, rows[:n_ok], errs[:n_ok]))
+    return blocks
+
+
 def q8_rot_for_model(m) -> int:
     """Return llama.cpp's Hadamard rotation width for Q8_0 V cache given `m.head_dim`."""
     if m.head_dim >= 64:
@@ -796,13 +843,15 @@ def scan_kv_blocks(
             # 2. Transposed F16 layout (--flash-attn off)
             detected_ctx = _detect_ctx_size(p)
             cands_ctx = list(ctx_sizes or [])
-            if detected_ctx and detected_ctx not in cands_ctx:
-                cands_ctx.append(detected_ctx)
-            for sz in COMMON_TRANSPOSED_CTX_SIZES:
-                if sz not in cands_ctx and sz * kv_dim * 2 <= size:
-                    cands_ctx.append(sz)
+            for c in [detected_ctx, *_ctx_sizes_in_dump(mm)]:
+                if c and 256 <= c and c * kv_dim * 2 <= size and c not in cands_ctx:
+                    cands_ctx.append(c)
+            if not cands_ctx:
+                cands_ctx = [DEFAULT_TRANSPOSED_CTX]
 
             f16_table = tables.for_cache("F16", 0)
+            checked.append("F16(transposed,saved state)")
+            blocks.extend(_scan_saved_transposed_f16(mm, f16_table, kv_dim, min_cells))
             for c_ctx in cands_ctx:
                 lbl = f"F16(transposed,ctx={c_ctx})"
                 checked.append(lbl)

@@ -16,10 +16,14 @@ below is in [`results/results.csv`](results/results.csv).
 - **Token level: E2 agrees with the stored token IDs at every position.** That is 0 differences in 5,358 cells over
   the 8 slot files, and 0 in 3,579 cells on the disk image. Every cell of the 8 slots is `confident`, and the model
   check names the exact model file for all 8.
-- **Process memory: TokenTrail finds every canary and message, with roles, in all 4 dumps.**
-  - On the Ollama dumps, E1 and E2 each do so.
-  - On LM Studio only E1 does. LM Studio runs llama.cpp with flash attention off, which stores V transposed, and
-    the memory scan does not read that layout yet ([#64](https://github.com/XxHanpowerxX/TokenTrail/issues/64)).
+- **Process memory: TokenTrail finds every canary and message, with roles, in all 4 dumps, from E1 and from E2
+  alike.**
+  - LM Studio runs llama.cpp with flash attention off, which stores V transposed: one row per dimension, one value
+    per cell ([#64](https://github.com/XxHanpowerxX/TokenTrail/issues/64),
+    [#85](https://github.com/XxHanpowerxX/TokenTrail/issues/85)).
+  - Its live cache holds only the last chat: each new chat is written over the last from cell 0. LM Studio also
+    keeps a saved copy of each chat's cache, and E2 recovers every chat from those (5 conversations on the
+    thinking-off dump, 17 on the thinking-on dump, which still holds the thinking-off captures' caches too).
   - `strings` misses messages and gives no roles. Of its 24 missed messages over the 4 dumps, 13 are not in the dump
     in any encoding tried, 3 are there only in pieces (start, middle and end, never as one string), and 8 only
     partly.
@@ -42,8 +46,8 @@ below is in [`results/results.csv`](results/results.csv).
 | Disk image, 4 of 8 slots deleted | 0/20 · 0/39 | n/a | n/a | 20/20 · 29/39 · roles 29/39 | 20/20 · 29/39 · roles 29/39 |
 | Ollama dump, thinking off | 19/20 · 23/26 | n/a | n/a | 20/20 · 26/26 · roles 26/26 | 20/20 · 26/26 · roles 26/26 |
 | Ollama dump, thinking on | 20/20 · 22/26 | n/a | n/a | 20/20 · 26/26 · roles 26/26 | 20/20 · 26/26 · roles 26/26 |
-| LM Studio dump, thinking off | 20/20 · 19/26 | n/a | n/a | 20/20 · 26/26 · roles 26/26 | 0 (#64) |
-| LM Studio dump, thinking on | 18/20 · 16/26 | n/a | n/a | 20/20 · 26/26 · roles 26/26 | 0 (#64) |
+| LM Studio dump, thinking off | 20/20 · 19/26 | n/a | n/a | 20/20 · 26/26 · roles 26/26 | 20/20 · 26/26 · roles 26/26 |
+| LM Studio dump, thinking on | 18/20 · 16/26 | n/a | n/a | 20/20 · 26/26 · roles 26/26 | 20/20 · 26/26 · roles 26/26 |
 | Ollama VM RAM image, raw | 20/20 · 24/26 | n/a | n/a | 20/20 · 25/26 · roles 25/26 | 5/20 · 2/26 · roles 0/26 (#65) |
 | Same, runner dumped by Volatility | n/a | 17/20 · 18/26 | n/a | 20/20 · 26/26 · roles 26/26 | 20/20 · 26/26 · roles 26/26 |
 | App files, with chats | 18/20 · 33/39 | n/a | 0/20 · 0/39 | n/a | n/a |
@@ -135,15 +139,19 @@ shown in its HTML report (`tokentrail report`).
 - The `strings` scores need the exact text in advance, and its matching is stricter than for the other tools: whole
   string, exact line breaks. The breakdown of its misses is under Result.
 - LangurTrace is scored on content only. Its timestamps and metadata reports are not scored.
-- The E2 gaps on LM Studio's memory (#64) and on raw RAM images (#65) are gaps in TokenTrail's memory scan, not in the
-  evidence. The slot files and Volatility's process dump show the caches are there.
+- The E2 gap on raw RAM images (#65) is a gap in TokenTrail's memory scan, not in the evidence: Volatility's process
+  dump shows the cache is there.
+- In LM Studio's live cache, the last chat is followed by the tail of the chat it overwrote, and E2 reports them as
+  one conversation: nothing in the cache marks where one ends. The earlier chat is recovered whole from its saved
+  copy.
 
 ## How to run comparison
 
 These commands run from the repo root, with the `poc/.venv` Python and at most 8 threads (`OMP_NUM_THREADS=8`).
 `<ev>` is the team drive folder, downloaded and checked with `sha256sum -c SHA256SUMS.txt`. `<work>` is a scratch
-folder outside the repo and the evidence. The memory runs take about 5 minutes per 6 GB dump, and 20 minutes for the
-RAM image.
+folder outside the repo and the evidence. On a Ryzen 7 9800X3D with an NVMe SSD, a memory run takes 12-14 minutes
+per LM Studio dump (9-11 GB). Dumps without transposed V (Ollama, the RAM image) take about 20 minutes more until
+[#87](https://github.com/XxHanpowerxX/TokenTrail/issues/87) is fixed.
 
 1. TokenTrail. Each case folder is `<work>/cases/<evidence path with / as __>`:
 
