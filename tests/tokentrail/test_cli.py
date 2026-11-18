@@ -2,7 +2,6 @@
 
 import contextlib
 import gc
-import hashlib
 import json
 import os
 import re
@@ -756,7 +755,7 @@ class OtherArchitecture(unittest.TestCase):
 
 
 class ReportSections(SlotCase):
-    """Model check, per-session confidence, keyword hits, the timeline and possibly deleted chats."""
+    """Model check, per-session confidence, keyword hits and the file-time timeline in the report."""
 
     def test_report_shows_model_check_confidence_keywords_and_file_times(self):
         self.recover(server_words(CONV))
@@ -788,9 +787,7 @@ class ReportSections(SlotCase):
             "s.slot",
         ):
             self.assertIn(s, page)
-        self.assertIn('<h2 id="timeline">Timeline</h2>', page)
-        self.assertIn("I01-fs-00000", page[page.index('id="timeline"') :])
-        self.assertIn("modified", page[page.index('id="timeline"') :])
+        self.assertNotIn("<h2>Timeline</h2>", page)
         self.assertNotIn("How was this recovered?", page)
         order = [
             page.index(h)
@@ -824,72 +821,6 @@ class ReportSections(SlotCase):
         page = (self.case / "case.html").read_text(encoding="utf-8")
         self.assertIn("no file matches", page)
         self.assertIn("model.gguf", page)
-
-    def test_a_chat_missing_from_the_app_history_is_flagged_possibly_deleted(self):
-        import sqlite3
-
-        long_chat = [
-            S,
-            2,
-            NL,
-            6,
-            E,
-            NL,
-            S,
-            3,
-            NL,
-            6,
-            7,
-            7,
-            7,
-            E,
-            NL,
-            S,
-            4,
-            NL,
-            8,
-            E,
-        ]  # user: Hi there there there
-        self.recover(server_words(long_chat), cells=long_chat)
-        app = self.ev / "ollama"
-        app.mkdir()
-        db = app / "db.sqlite"
-        con = sqlite3.connect(db)
-        con.execute("CREATE TABLE messages (chat_id TEXT, role TEXT, content TEXT)")
-        con.execute("INSERT INTO messages VALUES ('a1', 'user', 'Plan the trip to Kyoto for May')")
-        con.commit()
-        con.close()
-        (app / "app.log").write_text(
-            'time=10:00 level=INFO msg=ok\ntime=10:01 level=INFO msg="DELETE /api/v1/chat/a2"\n',
-            encoding="utf-8",
-        )
-        db_sha = hashlib.sha256(db.read_bytes()).hexdigest()
-        code, _ = run("ingest", str(app), "--case", str(self.case), "--app-history")
-        self.assertEqual(code, 0)
-        man = Case(self.case).manifests()[-1]
-        self.assertEqual(man["mode"], "app-history")
-        self.assertEqual(sorted(it["kind"] for it in man["items"]), ["app_log", "sqlite_db"])
-        run("report", "--case", str(self.case))
-        page = (self.case / "case.html").read_text(encoding="utf-8")
-        self.assertIn('href="#possibly-deleted"', page)
-        self.assertIn("Possibly deleted: not in the app chat history", page)
-        self.assertIn("1 conversation(s) are not in the app's chat history", page)
-        self.assertIn("DELETE /api/v1/chat/a2", page)
-        self.assertEqual(hashlib.sha256(db.read_bytes()).hexdigest(), db_sha)  # read-only
-
-        # the same chat saved in the app: in the history, not flagged
-        con = sqlite3.connect(db)
-        con.execute("INSERT INTO messages VALUES ('a3', 'user', 'Hi there there there')")
-        con.commit()
-        con.close()
-        case2 = self.case.parent / "case2"
-        run("ingest", str(self.ev / "s.slot"), "--case", str(case2))
-        run("recover", "--case", str(case2), "--model", str(self.ev / "model.gguf"))
-        run("ingest", str(db), "--case", str(case2), "--app-history")
-        run("report", "--case", str(case2))
-        page = (case2 / "case2.html").read_text(encoding="utf-8")
-        self.assertIn("In the app chat history ingested in this case", page)
-        self.assertIn("All 1 compared conversation(s) are in the app's chat history", page)
 
     def test_report_without_keywords_says_so(self):
         self.recover(server_words(CONV))

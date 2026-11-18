@@ -14,7 +14,6 @@ import re
 
 from pathlib import Path
 
-from tokentrail import apphistory
 from tokentrail.case import Case, utc_now
 
 LOGO = Path(__file__).resolve().parent / "assets" / "logo.png"
@@ -32,11 +31,9 @@ LIMITS = [
     "memory, which a normal RAM capture does not contain.",
     "Rebuilding words from the model's working memory (method 2) has been validated only for Qwen3 4B "
     "Thinking 2507 (Q4_K_M) on llama.cpp build b11793.",
-    "\"Possibly deleted\" is a lead, not proof: a chat sent straight to the engine, or with the app's history "
-    "turned off, is never in the app's history. The history is compared only when it was ingested (App chat "
-    "history), and only as text: a conversation matches when one of its exact user messages is found in it.",
-    "Not checked yet: application-specific record formats of Ollama and LM Studio, and recovery of deleted "
-    "files from file-system records (deleted sessions are found in raw images by signature only).",
+    "Not checked yet: comparison with the chat application's own history to detect "
+    "deleted chats, application-specific formats of Ollama and LM Studio, and recovery of deleted files "
+    "from file-system records (deleted sessions are found in raw images by signature only).",
 ]
 
 GLOSSARY = [  # (term, description), shown as the report's "Glossary terms" table
@@ -58,10 +55,6 @@ GLOSSARY = [  # (term, description), shown as the report's "Glossary terms" tabl
     ("Model file (GGUF)", "The language model; needed to turn token IDs and KV entries back into words."),
     ("Carved", "Found inside a disk or memory image by its signature, including deleted session files."),
     ("Context window", "How much of a chat the model holds at once; older parts fall out."),
-    ("App chat history", "The chats the app itself saved and shows (Ollama's db.sqlite, LM Studio's chat "
-     "files), ingested so the recovered conversations can be compared with it."),
-    ("Possibly deleted", "A conversation the engine processed (found in a session file or in RAM) that the "
-     "app's history no longer contains."),
     ("SHA-256", "A file's fingerprint; any changed byte changes it, so a match shows the evidence is unchanged."),
 ]
 
@@ -176,15 +169,6 @@ def build(case: Case, search: dict | None = None) -> dict:
     memory = case.memory_results()
     mem_convs, mem_other = memory_conversations(memory)
     convs = merge(recovered + mem_convs)
-    history = apphistory.load(case)
-    for c, st in zip(convs, apphistory.check(convs, history)):
-        c["history"] = st
-    timeline = []  # file-system times of the items found as files (carved items have none)
-    for it in items:
-        for k, what in (("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened")):
-            if it.get(k) is not None:
-                timeline.append((it[k], it["id"], it["source"], what))
-    timeline.sort()
     actions = case.actions()
     bad_manifests = []  # ingests whose manifest is gone or differs from the hash logged when it was written
     for a in actions:
@@ -199,8 +183,7 @@ def build(case: Case, search: dict | None = None) -> dict:
             "log_entries": len(actions), "log_last_sha256": case._last_line_sha(),
             "bad_manifests": bad_manifests,
             "actions": actions, "ingests": case.manifests(), "items": items,
-            "recovered": recovered, "conversations": convs, "search": search, "timeline": timeline,
-            "history": history,
+            "recovered": recovered, "conversations": convs, "search": search,
             "memory": memory, "memory_conversations": mem_convs, "memory_other": mem_other}
 
 
@@ -246,12 +229,6 @@ def _conversation(n: int, c: dict) -> str:
             f"{na} assistant repl{'ies' if na != 1 else 'y'}. {how} ({note}). Found in "
             f"{len(srcs)} {kind}: {', '.join(where(s_) for s_ in srcs)}. "
             f"Model: {html.escape(os.path.basename(base['model']['path']))}.</p>")
-    hist = c.get("history")
-    if hist and hist["status"] == "possibly_deleted":
-        head += ("<p class='bad'>⚠ Possibly deleted: not in the app chat history ingested in this case "
-                 "(see <a href='#possibly-deleted'>Possibly deleted conversations</a>).</p>")
-    elif hist and hist["status"] == "in_history":
-        head += "<p class='good'>✔ In the app chat history ingested in this case.</p>"
     for src in srcs:
         cc = src.get("comparison") or {}
         if cc.get("disagree"):
@@ -278,65 +255,6 @@ def _conversation(n: int, c: dict) -> str:
         alt = (f"<details><summary>The same session recovered by the other method: {METHOD[other][0]}"
                f"</summary><div class='text'>{_text(base[other]['text'])}</div></details>")
     return f"<section class='conv'>{head}{''.join(rows)}{alt}</section>"
-
-
-def _deleted(rep: dict) -> str:
-    """The Possibly deleted conversations section: what was compared, what is missing, deletion traces."""
-    h, e = rep["history"], html.escape
-    if not h["sources"]:
-        return ""
-    names = {"sqlite_db": "chat database (SQLite)", "sqlite_wal": "database journal (WAL)",
-             "lmstudio_json": "chat file (JSON)", "app_log": "app log"}
-    srcs = "".join(
-        f"<tr><td>{e(s['item'])}</td><td>{e(names.get(s['kind'], s['kind']))}</td><td><code>{e(s['file'])}</code>"
-        f"</td><td>{'<span class=bad>' + e(s['error']) + '</span>' if s['error'] else _src_read(s)}</td></tr>"
-        for s in h["sources"])
-    out = ["<h2 id='possibly-deleted'>Possibly deleted conversations</h2>",
-           "<p class='muted'>Every reconstructed conversation is compared with the chat app's own history: its "
-           "user messages are looked for in the text of every chat the app saved. One the engine processed "
-           "but the app no longer has is listed below as possibly deleted. This is a lead, not proof: a chat "
-           "sent straight to the engine, or with the app's history turned off, is never saved.</p>",
-           "<h3>App history compared</h3><table><tr><th>Item</th><th>What it is</th><th>File</th><th>Read</th>"
-           f"</tr>{srcs}</table>"]
-    if not h["comparable"]:
-        out.append("<p>No chat database or chat file could be read, so no conversation was compared.</p>")
-        return "".join(out)
-    rows = []
-    for n, c in enumerate(rep["conversations"], 1):
-        st = c.get("history")
-        if not st or st["status"] != "possibly_deleted":
-            continue
-        where = ", ".join(s["item"] + (f" (RAM, byte 0x{s['offset']:X})" if s.get("from_memory") else "")
-                          for s in c["sources"])
-        rem = "; ".join(f"text still in {e(r['item'])} at byte {r['offset']:,} (0x{r['offset']:X})"
-                        for r in st["remnants"]) or "-"
-        msg = st["message"] if len(st["message"]) <= 120 else st["message"][:117] + "…"
-        rows.append(f"<tr><td><a href='#conversation-{n}'>Conversation {n}</a></td><td>{e(where)}</td>"
-                    f"<td>{e(msg)}</td><td>{rem}</td></tr>")
-    counts = [st["status"] for st in (c.get("history") for c in rep["conversations"]) if st]
-    kept = counts.count("in_history")
-    out.append(f"<p>{counts.count('possibly_deleted')} of {len(counts)} conversation(s) are not in the app's "
-               f"history; {kept} {'is' if kept == 1 else 'are'}"
-               + (f"; {counts.count('not_checked')} could not be compared (no exact user message long enough)"
-                  if counts.count("not_checked") else "") + ".</p>")
-    if rows:
-        out.append("<table><tr><th>Conversation</th><th>Found in</th><th>User message looked for</th>"
-                   "<th>Left in the database's unused space</th></tr>" + "".join(rows) + "</table>")
-    if h["deletes"]:
-        out.append("<h3>Deletion requests in the app logs</h3><table><tr><th>Item</th><th>Log line</th></tr>"
-                   + "".join(f"<tr><td>{e(d['item'])}</td><td><code>{e(d['line'])}</code></td></tr>"
-                             for d in h["deletes"]) + "</table>")
-    return "".join(out)
-
-
-def _src_read(s: dict) -> str:
-    if s["kind"] == "sqlite_db":
-        return f"{s.get('rows', 0):,} rows, {s['texts']:,} text values; unused space searched too"
-    if s["kind"] == "sqlite_wal":
-        return "searched for text left behind"
-    if s["kind"] == "app_log":
-        return f"{s['texts']} deletion line(s)"
-    return f"{s['texts']:,} text values"
 
 
 def _other_word_lists(other: list[dict]) -> str:
@@ -589,15 +507,12 @@ def _contents(rep: dict, n_convs: int, tamper: bool) -> str:
                ("glossary", "Glossary terms", [])]
     if tamper:
         entries.append(("tampering", "Possible tampering", []))
-    if rep["history"]["sources"]:
-        entries.append(("possibly-deleted", "Possibly deleted conversations", []))
     entries.append(("conversations", "Fully reconstructed conversations", convs))
     if rep["memory"]:
         entries.append(("memory", "Recovered from memory images", []))
     entries += [("sessions", "Recovered sessions", [("transcripts", "Transcript per session")]),
                 ("model-check", "Model check", []), ("keyword-hits", "Keyword hits", []),
-                ("evidence", "Evidence and integrity", []), ("timeline", "Timeline", []),
-                ("limits", "What this report cannot show", [])]
+                ("evidence", "Evidence and integrity", []), ("limits", "What this report cannot show", [])]
 
     def link(i, t):
         return f'<a href="#{i}">{html.escape(t)}</a>'
@@ -652,14 +567,6 @@ def render(rep: dict) -> str:
         summary.append(f"<b class='bad'>{len(warned)} session(s) were recovered with a model file that is not "
                        "confirmed as the exact file</b>: see Recovered sessions.")
 
-    hist = [cv.get("history") for cv in convs if cv.get("history")]
-    if hist:
-        gone = sum(1 for h in hist if h["status"] == "possibly_deleted")
-        summary.append(f"<b class='bad'>{gone} conversation(s) are not in the app's chat history: possibly deleted</b> "
-                       "(see Possibly deleted conversations)." if gone else
-                       f"All {len(hist)} compared conversation(s) are in the app's chat history.")
-    elif rep["history"]["sources"]:
-        summary.append("The app history ingested could not be compared (see Possibly deleted conversations).")
     if rep["search"]:
         n = len(rep["search"]["hits"])
         summary.append(f"Keyword search: {n} hit(s) for {len(rep['search']['keywords'])} keyword(s); see "
@@ -709,8 +616,7 @@ def render(rep: dict) -> str:
         f"<td>{_when(g['acquired_utc'])}</td></tr>" for g in rep["ingests"])
     kinds = {"llama_slot": "llama.cpp session (slot) file", "llama_session": "llama.cpp session file",
              "sqlite_db": "chat database (SQLite)", "gguf_model": "language model file",
-             "lmstudio_json": "LM Studio chat file", "sqlite_wal": "chat database journal (WAL)",
-             "app_log": "app log"}
+             "lmstudio_json": "LM Studio chat file"}
     itm = "".join(
         f"<tr><td>{e(it['id'])}</td><td>{e(kinds.get(it['kind'], it['kind']))}</td><td>{e(_where(it))}</td>"
         f"<td>{_size(it['size'])}</td><td><code class='hash'>{e(it['sha256'])}</code></td></tr>"
@@ -720,8 +626,6 @@ def render(rep: dict) -> str:
     models = "".join(f"<tr><td><code>{e(p)}</code></td><td><code class='hash'>{e(s)}</code></td></tr>"
                      for p, s in used)
 
-    tl = "".join(f"<tr><td>{_when(t)}</td><td>{e(item)}</td><td><code>{e(src)}</code></td><td>{e(what)}</td></tr>"
-                 for t, item, src, what in rep["timeline"])
     per_session = "".join(_session(r, rep["items"]) for r in rec)
     checks = "".join(_model_check(r) for r in rec)
     acts = "".join(f"<tr><td>{_when(x['utc'])}</td><td>{e(x['action'])}</td><td>{e(x['user'])}@{e(x['host'])}</td>"
@@ -733,9 +637,9 @@ def render(rep: dict) -> str:
 <title>{e(title)}</title>
 <style>
 :root {{ --bg:#fff; --fg:#1d1d1f; --muted:#5f6368; --line:#d9dce1; --card:#f6f7f9; --user:#e8f0fe;
-  --asst:#f1f3f4; --sys:#fff8e1; --mark:#ffe58f; --good:#137333; --bad:#c5221f; --link:#1a5fb4; }}
+  --asst:#f1f3f4; --sys:#fff8e1; --mark:#ffe58f; --good:#137333; --bad:#c5221f; }}
 @media (prefers-color-scheme: dark) {{ :root {{ --bg:#16181c; --fg:#e8eaed; --muted:#9aa0a6; --line:#3c4043;
-  --card:#202327; --user:#1f2d44; --asst:#26292e; --sys:#3a3320; --mark:#6b5900; --good:#81c995; --bad:#f28b82; --link:#8ab4f8; }} }}
+  --card:#202327; --user:#1f2d44; --asst:#26292e; --sys:#3a3320; --mark:#6b5900; --good:#81c995; --bad:#f28b82; }} }}
 * {{ box-sizing:border-box }}
 body {{ margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif }}
 main {{ max-width:960px; margin:0 auto; padding:24px 16px 64px }}
@@ -745,7 +649,7 @@ h1 {{ font-size:1.6rem; margin:0 }}
 .toc h2 {{ margin-top:12px; border:0; font-size:1.15rem }} .toc ol {{ margin:4px 0; padding-left:22px }}
 .toc li {{ margin:2px 0 }} .toc a {{ color:inherit }} .toc a:hover {{ color:var(--good) }}
 h2, h3 {{ scroll-margin-top:12px }} h2 {{ margin-top:2.2rem; border-bottom:1px solid var(--line); padding-bottom:4px }}
-.meta, .muted {{ color:var(--muted) }} a {{ color:var(--link) }}
+.meta, .muted {{ color:var(--muted) }}
 .card {{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 18px; margin:12px 0 }}
 .badges {{ list-style:none; padding:0 }} .good {{ color:var(--good) }} .bad {{ color:var(--bad) }}
 table {{ border-collapse:collapse; width:100%; margin:8px 0; font-size:.9rem; display:block; overflow-x:auto }}
@@ -785,8 +689,6 @@ dt {{ font-weight:600 }} dd {{ margin:0 0 8px 0 }}
    "from E2 (the model's working memory) at the positions below. The working memory is what the model actually processed."
    f"</p>{tamper}" if tamper else ""}
 
-{_deleted(rep)}
-
 <h2 id="conversations">Fully reconstructed conversations</h2>
 <p class="muted">Each conversation is shown once, in order. When the same chat was saved several times, the saves
 are combined; the session(s) each message was found in are shown on its right. Conversations found in memory
@@ -825,12 +727,6 @@ same model.</p>
 <table><tr><th>Item</th><th>What it is</th><th>Where</th><th>Size</th><th>SHA-256</th></tr>{itm}</table>
 <h3>Model used for recovery</h3>
 {f"<table><tr><th>Model file</th><th>SHA-256</th></tr>{models}</table>" if models else "<p>None yet.</p>"}
-
-<h2 id="timeline">Timeline</h2>
-<p class="muted">File times (modified, metadata changed, opened) of every item found as a file, from the
-evidence's file system. Items carved out of an image have no file times.</p>
-{f"<table><tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>{tl}</table>" if tl
- else "<p>No item was found as a file, so there are no file times.</p>"}
 
 <h2 id="limits">What this report cannot show</h2>
 <ul>{''.join(f'<li>{e(x)}</li>' for x in LIMITS)}</ul>
