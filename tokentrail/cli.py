@@ -17,6 +17,7 @@ from tokentrail.extract import sha256_file
 
 SLOT_KINDS = ("llama_slot", "llama_session")
 MEMORY_IMAGE = "memory image"
+APP_HISTORY = "app chat history"  # Ollama db.sqlite, LM Studio chat JSON, app logs (file or folder)
 
 
 def is_memory(man: dict) -> bool:
@@ -40,7 +41,7 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     src = Path(src).resolve()
     if not src.exists():
         raise SystemExit(f"input not found: {src}")
-    if src.is_dir():
+    if src.is_dir() and evidence_type != APP_HISTORY:
         raise SystemExit("folders are not ingested: give a session (slot) file, or a disk or memory image")
     if inside(case.root, src) or (src.is_file() and inside(src, case.root)):
         raise SystemExit("the case folder must not be inside the evidence (or the evidence in the case)")
@@ -48,10 +49,14 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
         mem_scan = True  # also find header-less token arrays and chat text
     case.create_if_missing(first_name, last_name)
     label, d = case.new_ingest_dir()
-    man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True,
-                          mem_scan=mem_scan, skip_db=no_db,
-                          collect_kinds=(),  # evidence is hashed in place, never copied into the case
-                          **(scan_options or {}))
+    if evidence_type == APP_HISTORY:
+        man = _app_history_manifest(src)
+        verify = False  # each file is hashed on its own; recover and report re-hash them
+    else:
+        man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True,
+                              mem_scan=mem_scan, skip_db=no_db,
+                              collect_kinds=(),  # evidence is hashed in place, never copied into the case
+                              **(scan_options or {}))
     for it in man["items"]:
         it["id"] = f"{label}-{it['id']}"
         if it["carved_path"]:
@@ -82,6 +87,33 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     return man
 
 
+def _app_history_manifest(src: Path) -> dict:
+    """Manifest of an app-history ingest: every chat database, chat file and app log in src, hashed in
+    place (read-only), with its file times. The files are only read at report time."""
+    from tokentrail import acquire, apphistory
+
+    items = []
+    for n, p in enumerate(apphistory.scan(src)):
+        st = p.stat()
+        items.append({"id": f"fs-{n:05d}", "kind": apphistory.classify(p), "discovered_via": "filesystem",
+                      "source": str(p), "size": st.st_size, "sha256": sha256_file(p), "hashed_bytes": None,
+                      "container": None, "offset": None, "mtime": st.st_mtime, "atime": st.st_atime,
+                      "ctime": st.st_ctime, "carved_path": None, "collected_path": None, "extraction": None,
+                      "notes": []})
+    man = {"tool": acquire.TOOL, "acquired_utc": utc_now(), "input": str(src), "mode": "app-history",
+           "input_size": st_size(src), "item_count": len(items), "items": items,
+           "counts_by_kind": {k: sum(1 for i in items if i["kind"] == k)
+                              for k in dict.fromkeys(i["kind"] for i in items)}}
+    if src.is_file():
+        man["input_sha256"] = items[0]["sha256"] if items else sha256_file(src)
+    return man
+
+
+def st_size(src: Path) -> int:
+    """Size of a file, or of all files in a folder."""
+    return src.stat().st_size if src.is_file() else sum(p.stat().st_size for p in src.rglob("*") if p.is_file())
+
+
 def cmd_ingest(a) -> int:
     """CLI wrapper of ingest()."""
     from tokentrail import acquire
@@ -95,7 +127,7 @@ def cmd_ingest(a) -> int:
         options["anchors"] = {t: "user-supplied" for t in a.anchor_token}
     man = ingest(a.input, case, image=a.image or a.memory, verify=a.verify, first_name=first,
                  last_name=last, mem_scan=a.mem_scan, no_db=a.no_db, scan_options=options,
-                 evidence_type=MEMORY_IMAGE if a.memory else None)
+                 evidence_type=MEMORY_IMAGE if a.memory else APP_HISTORY if a.app_history else None)
     acquire._print_summary(man)
     print(f"\ncase: {case.root.name}  ({case.root})")
     print(f"manifest: {case.root / 'ingest' / man['ingest'] / 'manifest.json'}")
@@ -650,6 +682,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--memory", action="store_true",
                    help="the input is a memory image: carve, scan for token arrays and chat text, and "
                    "let recover run memkv on it")
+    p.add_argument("--app-history", action="store_true",
+                   help="the input is the chat app's history: Ollama db.sqlite, LM Studio chat JSON, app "
+                   "logs, or the app's collected data folder; compared with the recovered chats in the report")
     p.add_argument("--mem-scan", action="store_true",
                    help="memory image or process dump: also find token arrays and chat text")
     p.add_argument("--vocab-size", type=int, default=262_144,
