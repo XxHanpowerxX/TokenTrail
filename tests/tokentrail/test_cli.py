@@ -789,11 +789,16 @@ class ReportSections(SlotCase):
             self.assertIn(s, page)
         tl = page[page.index('<h2 id="timeline">Timeline</h2>') : page.index('<h2 id="limits">')]
         self.assertIn("<tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>", tl)
-        for event in ("modified", "changed (metadata)", "opened"):
-            self.assertIn(
-                f"<td>I01-fs-00000</td><td><code>{self.ev / 's.slot'}</code></td><td>{event}</td>",
-                tl,
-            )
+        rows = [r for r in tl.split("<tr>") if "<td>I01-fs-00000</td><td><code>" in r]
+        # the path is compared by name only: Windows may spell the temp folder in its short (8.3) form
+        self.assertEqual(
+            sorted(
+                r.split("</code></td><td>")[1].split("</td>")[0]
+                for r in rows
+                if "s.slot</code>" in r
+            ),
+            ["changed (metadata)", "modified", "opened"],
+        )
         self.assertIn('href="#timeline"', page)
         self.assertNotIn("How was this recovered?", page)
         order = [
