@@ -761,10 +761,10 @@ def _scan_saved_transposed_f16(mm, table, kv_dim: int, min_cells: int) -> list[K
         if rest or n_cells < min_cells:
             continue
         start = h + len(head)
+        first = _read_transposed_f16(mm, start, min(8, n_cells), kv_dim, 2 * n_cells)
+        if np.any(_min_rel_errors(table, first, F16_MATCH_TOL) > F16_MATCH_TOL):
+            continue  # layer 1+, or a chance pair of headers: read no further
         rows = _read_transposed_f16(mm, start, n_cells, kv_dim, 2 * n_cells)
-        errs = _min_rel_errors(table, rows[:8], F16_MATCH_TOL)  # layer 1+ never matches layer 0
-        if np.any(errs > F16_MATCH_TOL):
-            continue
         errs = _min_rel_errors(table, rows, F16_MATCH_TOL)
         bad = np.flatnonzero(errs > F16_MATCH_TOL)
         n_ok = int(bad[0]) if len(bad) else n_cells  # keep the matching cells from the start
