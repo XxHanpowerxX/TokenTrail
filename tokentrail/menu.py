@@ -19,9 +19,6 @@ EVIDENCE = [
      [("Raw disk image", "*.img *.dd *.raw *.001 *.bin"), ("All files", "*.*")]),
     ("Memory image", ".raw, .mem, .dmp, .vmem, .bin (raw RAM capture or full process dump)", True,
      [("Raw memory image", "*.raw *.mem *.dmp *.vmem *.bin *.lime"), ("All files", "*.*")]),
-    ("App chat history", "Ollama db.sqlite, LM Studio .conversation.json, app .log files, or the app's collected "
-     "data folder (type or paste a folder path)", False,
-     [("App history", "*.sqlite *.db *.json *.log"), ("All files", "*.*")]),
 ]
 GGUF = [("GGUF model", "*.gguf"), ("All files", "*.*")]
 
@@ -81,13 +78,12 @@ def ask_path(kind: str, what: str, types=None) -> Path | None:
         if p == "0":
             return None
         if not p:
-            p = browse("folder" if kind == "folder" else "file", f"Select the {what}", types)
+            p = browse(kind, f"Select the {what}", types)
             if not p:
                 print("  Nothing selected.")
                 continue
         p = Path(p.strip().strip('"').strip("'"))
-        if (kind == "folder" and p.is_dir()) or (kind == "file" and p.is_file()) or (
-                kind == "file or folder" and p.exists()):
+        if (kind == "folder" and p.is_dir()) or (kind == "file" and p.is_file()):
             return p
         print(f"  Not found or not a {kind}: {p}")
 
@@ -119,7 +115,7 @@ def do_ingest() -> None:
     if t is None:
         return
     label, formats, image, types = EVIDENCE[t]
-    kind = "file or folder" if label == "App chat history" else "file"
+    kind = "file"
     print(f"\n{label}: {formats}")
     src = ask_path(kind, label.lower(), types)
     if src is None:
@@ -143,7 +139,7 @@ def do_ingest() -> None:
             break
 
     verify = True
-    if src.is_file() and src.stat().st_size > (2 << 30):
+    if kind == "file" and src.stat().st_size > (2 << 30):
         verify = yes("Hash the evidence a second time afterwards to prove it was not changed? "
                      "(recommended; doubles the time on large images)")
     print(f"\nAcquiring {src} ... (hashing and searching; large images take a while)")
