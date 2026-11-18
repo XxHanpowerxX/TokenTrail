@@ -57,10 +57,8 @@ def evidence_files(case: Case) -> list[str]:
     out = []
     for m in case.manifests():
         model = m["mode"] == "single-file" and [it["kind"] for it in m["items"]] == ["gguf_model"]
-        files = [it["source"] for it in m["items"]] if m["mode"] == "app-history" else [m["input"]]
-        for f in files if not model else []:
-            if f not in out:
-                out.append(f)
+        if not model and m["input"] not in out:
+            out.append(m["input"])
     return out
 
 
