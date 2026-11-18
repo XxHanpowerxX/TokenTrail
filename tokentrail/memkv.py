@@ -744,6 +744,35 @@ def _scan_transposed_f16(
     return blocks
 
 
+def _scan_saved_transposed_f16(mm, table, kv_dim: int, min_cells: int) -> list[KVBlock]:
+    """Find saved sequence states with transposed F16 V, e.g. LM Studio's per-chat caches.
+
+    llama.cpp writes each V layer as a header (v_type 1 = F16, element size 2, kv_dim) and then
+    kv_dim rows of cell_count values, so cell_count (the stride) is the distance to the next header.
+    """
+    head = struct.pack("<iII", 1, 2, kv_dim)
+    hits, i = [], mm.find(head)
+    while i != -1:
+        hits.append(i)
+        i = mm.find(head, i + 1)
+    blocks: list[KVBlock] = []
+    for h, nxt in zip(hits, hits[1:]):
+        n_cells, rest = divmod(nxt - h - len(head), 2 * kv_dim)  # next layer's header follows
+        if rest or n_cells < min_cells:
+            continue
+        start = h + len(head)
+        rows = _read_transposed_f16(mm, start, n_cells, kv_dim, 2 * n_cells)
+        errs = _min_rel_errors(table, rows[:8], F16_MATCH_TOL)  # layer 1+ never matches layer 0
+        if np.any(errs > F16_MATCH_TOL):
+            continue
+        errs = _min_rel_errors(table, rows, F16_MATCH_TOL)
+        bad = np.flatnonzero(errs > F16_MATCH_TOL)
+        n_ok = int(bad[0]) if len(bad) else n_cells  # keep the matching cells from the start
+        if n_ok >= min_cells:
+            blocks.append(KVBlock(start, start + 2 * n_ok, "F16", 0, 2, rows[:n_ok], errs[:n_ok]))
+    return blocks
+
+
 def q8_rot_for_model(m) -> int:
     """Return llama.cpp's Hadamard rotation width for Q8_0 V cache given `m.head_dim`."""
     if m.head_dim >= 64:
@@ -803,6 +832,8 @@ def scan_kv_blocks(
                     cands_ctx.append(sz)
 
             f16_table = tables.for_cache("F16", 0)
+            checked.append("F16(transposed,saved state)")
+            blocks.extend(_scan_saved_transposed_f16(mm, f16_table, kv_dim, min_cells))
             for c_ctx in cands_ctx:
                 lbl = f"F16(transposed,ctx={c_ctx})"
                 checked.append(lbl)
