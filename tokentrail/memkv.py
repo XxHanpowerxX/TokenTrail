@@ -27,6 +27,7 @@ import hashlib
 import json
 import mmap
 import os
+import re
 import struct
 import sys
 from dataclasses import dataclass, field
@@ -547,9 +548,24 @@ def _scan_layout(
     return blocks
 
 
-# Each context size tried is a full pass over the dump, so only LM Studio's default is guessed;
-# saved per-chat caches are found whatever the size (_scan_saved_transposed_f16).
+# Each context size tried is a full pass over the dump, so sizes are read from the dump, and only
+# LM Studio's default is guessed; saved per-chat caches are found whatever the size.
 DEFAULT_TRANSPOSED_CTX = 4096
+
+
+def _ctx_sizes_in_dump(mm) -> list[int]:
+    """Context sizes the runner left in its memory: `--ctx-size N` and llama.cpp's `n_ctx = N`."""
+    found: list[int] = []
+    for needle, enc in ((b"--ctx-size", "utf-8"), ("--ctx-size".encode("utf-16-le"), "utf-16-le"),
+                        (b"n_ctx", "utf-8")):
+        i = mm.find(needle)
+        while i != -1:
+            text = bytes(mm[i : i + 64]).decode(enc, "ignore")
+            m = re.match(r"(?:--ctx-size|n_ctx)\s*=?\s*(\d+)", text)
+            if m and int(m.group(1)) not in found:  # n_ctx_train, n_ctx_seq do not match
+                found.append(int(m.group(1)))
+            i = mm.find(needle, i + 1)
+    return found
 
 
 def _detect_ctx_size(dump_path: Path) -> int | None:
@@ -827,8 +843,9 @@ def scan_kv_blocks(
             # 2. Transposed F16 layout (--flash-attn off)
             detected_ctx = _detect_ctx_size(p)
             cands_ctx = list(ctx_sizes or [])
-            if detected_ctx and detected_ctx not in cands_ctx:
-                cands_ctx.append(detected_ctx)
+            for c in [detected_ctx, *_ctx_sizes_in_dump(mm)]:
+                if c and 256 <= c and c * kv_dim * 2 <= size and c not in cands_ctx:
+                    cands_ctx.append(c)
             if not cands_ctx:
                 cands_ctx = [DEFAULT_TRANSPOSED_CTX]
 
