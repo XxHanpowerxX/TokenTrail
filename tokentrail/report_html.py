@@ -179,7 +179,22 @@ def build(case: Case, search: dict | None = None) -> dict:
         for k, what in events:
             if it.get(k) is not None:
                 timeline.append((it[k], it["id"], where, what))
-    timeline.sort()
+        for x in it.get("memory_times") or []:  # written in memory near a chat: not verified
+            gap = "inside it" if not x["distance"] else f"{x['distance']:,} bytes away"
+            timeline.append((x["time"], it["id"], f"{it['source']}: {x['text']}",
+                             f"time in memory near it, {x['what']} ({gap}; not verified)"))
+    for man in case.manifests():  # memory images: when captured, and the dumped process's start
+        cap = man.get("capture")
+        if not cap:
+            continue
+        timeline.append((cap["captured"], man.get("ingest", ""), man["input"],
+                         f"memory captured ({cap['source']})"))
+        if cap.get("process_started") is not None:
+            who = " ".join(x for x in (cap.get("process"), f"(pid {cap['process_id']})"
+                                       if cap.get("process_id") is not None else None) if x)
+            timeline.append((cap["process_started"], man.get("ingest", ""), man["input"],
+                             f"process started{': ' + who if who else ''} (minidump header)"))
+    timeline.sort(key=lambda r: r[0])
     actions = case.actions()
     bad_manifests = []  # ingests whose manifest is gone or differs from the hash logged when it was written
     for a in actions:
@@ -746,10 +761,14 @@ same model.</p>
 <p class="muted">File times (modified, metadata changed, opened) of every item found as a file, from the
 evidence's file system. An item carved out of a disk image has them only when the image's own file system
 (NTFS, ext4, FAT ...) still records the file whose data starts where the item was carved, deleted files
-included; that record's created time is shown too. Memory-scan results have no file times.</p>
+included; that record's created time is shown too. A memory image has no file system: it shows when the
+memory was captured (from a .dmp header, else the dump file's modified time or the time the examiner gave),
+the dumped process's start time when the .dmp records it, and times written in memory near a chat found
+there (an API reply's "created", Ollama's "created_at", an HTTP "Date:" header), which are not verified:
+nothing proves such a time belongs to that chat rather than to one next to it.</p>
 {f"<table><tr><th>Time</th><th>Item</th><th>File</th><th>Event</th></tr>{tl}</table>" if tl
- else "<p>No item has file times: none was found as a file, and the image's file system (if any) records "
-      "none of the carved items.</p>"}
+ else "<p>No times: no item was found as a file, the image's file system (if any) records none of the "
+      "carved items, and no memory image was ingested.</p>"}
 
 <h2 id="limits">What this report cannot show</h2>
 <ul>{''.join(f'<li>{e(x)}</li>' for x in LIMITS)}</ul>
