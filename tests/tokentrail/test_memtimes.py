@@ -80,7 +80,7 @@ class MemoryTimes(unittest.TestCase):
             b'{"model":"qwen","created_at":"2026-11-13T09:58:09.123456789Z","done":true}'
         )
         api = b'{"object":"chat.completion","created":1794563890,"choices":[]}'
-        utf16 = '"createdAt":1794563000000'.encode("utf-16-le")
+        utf16 = '"createdAt":1794563000000,'.encode("utf-16-le")
         data = (
             os.urandom(5000)
             + reply
