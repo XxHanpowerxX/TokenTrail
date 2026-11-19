@@ -7,6 +7,7 @@ report   examiner report: <case>/<case id>.html, with keyword hits in the transc
 """
 
 import argparse
+import datetime as _dt
 import os
 import sys
 from pathlib import Path
@@ -32,7 +33,8 @@ def memory_ingests(case: Case) -> list[dict]:
 # --------------------------------------------------------------------------- ingest
 def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = True,
            evidence_type: str | None = None, first_name: str = "", last_name: str = "",
-           mem_scan: bool = False, no_db: bool = False, scan_options: dict | None = None) -> dict:
+           mem_scan: bool = False, no_db: bool = False, scan_options: dict | None = None,
+           captured: float | None = None) -> dict:
     """Acquire one input into the case (read-only): hash, classify, carve, extract token history.
     Returns the manifest."""
     from tokentrail import acquire
@@ -51,6 +53,7 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     man = acquire.acquire(src, out_dir=d / "carved", force_image=image, carve_full=True,
                           mem_scan=mem_scan, skip_db=no_db,
                           collect_kinds=(),  # evidence is hashed in place, never copied into the case
+                          captured=captured,
                           **(scan_options or {}))
     for it in man["items"]:
         it["id"] = f"{label}-{it['id']}"
@@ -82,6 +85,15 @@ def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = T
     return man
 
 
+def _utc_time(s: str) -> float:
+    """An ISO date and time, read as UTC when it has no zone, as epoch seconds."""
+    try:
+        t = _dt.datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a date and time: {s!r} (e.g. 2026-11-13T10:00:00Z)") from None
+    return (t if t.tzinfo else t.replace(tzinfo=_dt.timezone.utc)).timestamp()
+
+
 def cmd_ingest(a) -> int:
     """CLI wrapper of ingest()."""
     from tokentrail import acquire
@@ -95,7 +107,7 @@ def cmd_ingest(a) -> int:
         options["anchors"] = {t: "user-supplied" for t in a.anchor_token}
     man = ingest(a.input, case, image=a.image or a.memory, verify=a.verify, first_name=first,
                  last_name=last, mem_scan=a.mem_scan, no_db=a.no_db, scan_options=options,
-                 evidence_type=MEMORY_IMAGE if a.memory else None)
+                 evidence_type=MEMORY_IMAGE if a.memory else None, captured=a.captured)
     acquire._print_summary(man)
     print(f"\ncase: {case.root.name}  ({case.root})")
     print(f"manifest: {case.root / 'ingest' / man['ingest'] / 'manifest.json'}")
@@ -652,6 +664,9 @@ def main(argv: list[str] | None = None) -> int:
                    "let recover run memkv on it")
     p.add_argument("--mem-scan", action="store_true",
                    help="memory image or process dump: also find token arrays and chat text")
+    p.add_argument("--captured", type=_utc_time, metavar="TIME",
+                   help="memory image: when it was captured, e.g. 2026-11-13T10:00:00Z (a time without a "
+                   "zone is read as UTC); default: from a .dmp header, else the file's modified time")
     p.add_argument("--vocab-size", type=int, default=262_144,
                    help="the model's vocabulary size, for --mem-scan (Qwen 151936)")
     p.add_argument("--min-run", type=int, default=16, help="shortest token array to report")
