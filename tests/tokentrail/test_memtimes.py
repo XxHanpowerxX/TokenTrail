@@ -130,6 +130,43 @@ class MemoryTimes(unittest.TestCase):
         chat = next(it for it in man["items"] if it["kind"] == "chat_text")
         self.assertEqual(chat["memory_times"][0]["time"], 1794563890)
 
+    def test_report_lists_one_reply_once_with_the_nearest_chat_and_the_others(self):
+        from tokentrail.report_html import _memory_time_rows
+
+        x = {
+            "time": 1794563890,
+            "what": '"created" (API reply)',
+            "offset": 5000,
+            "text": '"created":1794563890',
+        }
+        y = {"time": 1794563000, "what": '"createdAt" (LM Studio)', "offset": 80, "text": "x"}
+        near = {
+            ("o.dmp", 5000, 1794563890): (
+                x,
+                [
+                    (4360, "I01-mem-txt-00002"),
+                    (762, "I01-mem-txt-00000"),
+                    (1816, "I01-mem-txt-00001"),
+                ],
+            ),
+            ("o.dmp", 80, 1794563000): (y, [(0, "I01-mem-tok-00000")]),
+        }
+        rows = sorted(_memory_time_rows(near))
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(
+            rows[1][:3], (1794563890, "I01-mem-txt-00000", 'o.dmp@5000: "created":1794563890')
+        )
+        self.assertEqual(
+            rows[1][3],
+            'Reply time ("created"), found 762 bytes from this chat in memory; also near '
+            "2 other chats (I01-mem-txt-00001, I01-mem-txt-00002), not verified",
+        )
+        self.assertEqual(
+            rows[0][3],
+            'LM Studio message time ("createdAt"), found inside this chat in memory, '
+            "not verified",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
