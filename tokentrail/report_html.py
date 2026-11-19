@@ -161,6 +161,34 @@ def merge(recovered: list[dict]) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- build
+# what a time found in memory is, by the pattern that found it (tokentrail/memtimes.py)
+MEMORY_TIME_NAMES = {
+    '"created" (API reply)': 'Reply time ("created")',
+    '"created_at" (Ollama)': 'Ollama reply time ("created_at")',
+    '"createdAt" (LM Studio)': 'LM Studio message time ("createdAt")',
+    '"createdAt"': 'Created time ("createdAt")',
+    '"timestamp"': 'Timestamp ("timestamp")',
+    "HTTP Date header": 'HTTP reply time ("Date:" header)',
+}
+
+
+def _memory_time_rows(near: dict) -> list[tuple]:
+    """One timeline row per time found in memory (the same time at the same spot of the same dump is one
+    reply, however many chats it is near), naming the nearest chat and how many others it is near."""
+    rows = []
+    for (dump, off, t), (x, chats) in near.items():
+        chats.sort()
+        dist, first = chats[0]
+        where = "inside this chat" if not dist else f"{dist:,} bytes from this chat"
+        others = len(chats) - 1
+        also = f"; also near {others} other chat{'s' if others > 1 else ''} ({', '.join(c for _, c in chats[1:])})" \
+            if others else ""
+        name = MEMORY_TIME_NAMES.get(x["what"], x["what"])
+        source = f"{dump}@{off}: {x['text']}"
+        rows.append((t, first, source, f"{name}, found {where} in memory{also}, not verified"))
+    return rows
+
+
 def build(case: Case, search: dict | None = None) -> dict:
     """Collect everything the report shows; search is the keyword search run for this report."""
     intact, broken = case.verify_log()
@@ -170,6 +198,7 @@ def build(case: Case, search: dict | None = None) -> dict:
     mem_convs, mem_other = memory_conversations(memory)
     convs = merge(recovered + mem_convs)
     timeline = []  # file-system times: of files, and of carved items whose file the image's file system records
+    near = {}  # (dump, offset, time) -> (the time found in memory, [(distance, chat item)])
     for it in items:
         events = (("crtime", "created"), ("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened"))
         rec = it.get("fs_record")
@@ -179,10 +208,10 @@ def build(case: Case, search: dict | None = None) -> dict:
         for k, what in events:
             if it.get(k) is not None:
                 timeline.append((it[k], it["id"], where, what))
-        for x in it.get("memory_times") or []:  # written in memory near a chat: not verified
-            gap = "inside it" if not x["distance"] else f"{x['distance']:,} bytes away"
-            timeline.append((x["time"], it["id"], f"{it['source']}: {x['text']}",
-                             f"time in memory near it, {x['what']} ({gap}; not verified)"))
+        for x in it.get("memory_times") or []:  # written in memory near a chat: grouped below
+            key = (it["source"].rsplit("@", 1)[0], x["offset"], x["time"])
+            near.setdefault(key, (x, []))[1].append((x["distance"], it["id"]))
+    timeline += _memory_time_rows(near)
     for man in case.manifests():  # memory images: when captured, and the dumped process's start
         cap = man.get("capture")
         if not cap:
