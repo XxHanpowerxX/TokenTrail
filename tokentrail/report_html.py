@@ -405,6 +405,79 @@ def _session(r: dict, items: list[dict]) -> str:
     return head + table + texts
 
 
+SHAPE_ROWS = [("name", "Name"), ("architecture", "Architecture"), ("file_type", "Quantisation (file type)"),
+              ("n_layer", "Layers"), ("n_vocab", "Vocabulary"), ("n_embd", "Embedding width"),
+              ("n_head", "Attention heads"), ("n_head_kv", "KV heads"), ("head_dim", "Head width"),
+              ("tok_embd_type", "token_embd type"), ("attn_k0_type", "blk.0.attn_k type"),
+              ("attn_v0_type", "blk.0.attn_v type")]
+NOISE_FLOOR = {"F16": 1e-4, "Q8_0": 2e-3}  # the cache's own rounding (recovery/verdicts.py)
+
+
+def _shape_table(sh: dict) -> str:
+    e = html.escape
+    return "<table><tr><th>Model shape</th><th>Value</th></tr>" + "".join(
+        f"<tr><td>{n}</td><td>{e(str(sh.get(k) if sh.get(k) is not None else '-'))}</td></tr>"
+        for k, n in SHAPE_ROWS) + "</table>"
+
+
+def _memory_model_check(res: dict) -> str:
+    """A memory image's model check. RAM holds no session header (shape, token list), so the slot check
+    cannot run: every candidate model was run on the image and the one that rebuilt the most kept. What
+    that choice rests on: E2 conversations (layer-0 V rows recomputed by the model and found in RAM;
+    a median gap at the cache's noise floor means the exact file), or only E1 word lists, which the
+    model's vocabulary decodes (the same family of models, not the exact file)."""
+    e = html.escape
+    head = f"{e(res['ingest'])} (memory image <code>{e(os.path.basename(res['input']))}</code>)"
+    if res.get("status") != "ok":
+        return f"<h3>{head}: ⚠ not checked</h3><p>Not recovered: {e(res.get('error', ''))}</p>"
+    m, f = res["model"], res["found"]
+    e2 = res.get("e2_sessions") or []
+
+    def exact(x):
+        return x.get("median_v_gap") is not None and x["median_v_gap"] <= NOISE_FLOOR.get(
+            str(x.get("cache_type", "")).upper(), 1e-4)
+
+    if any(exact(x) for x in e2):
+        label, why = "✔ exact file", ("the model's working memory (E2) recomputed from this file matches RAM at "
+                                     "the cache's noise floor")
+    elif e2:
+        label, why = "⚠ same model, another file", ("the model's working memory (E2) matches, but above the "
+                                                    "cache's noise floor")
+    elif f.get("token_runs"):
+        label, why = "⚠ vocabulary only", ("only word lists (E1) were found: this file's vocabulary decodes them "
+                                           "into text, which fits this family of models but does not prove the "
+                                           "exact file")
+    else:
+        label, why = "✘ nothing rebuilt", "no candidate file rebuilt anything from this image"
+    out = [f"<h3>{head}: {e(label)}</h3>",
+           f"<p>Used: <code>{e(os.path.basename(m['path']))}</code> <code class='hash'>{e(m['sha256'])}</code> · "
+           f"rests on: {e(why)}.</p>",
+           _shape_table(m.get("shape") or m.get("fingerprint") or {})]
+    if e2:
+        out.append("<table><tr><th>E2 conversation</th><th>Cache</th><th>Cells</th><th>Median gap V</th>"
+                   "<th>Means</th></tr>" + "".join(
+                       f"<tr><td>{e(x['id'])}</td><td>{e(str(x.get('cache_type', '-')))}</td>"
+                       f"<td>{x.get('cells_read', '-')}</td><td>{_gap(x.get('median_v_gap'))}</td>"
+                       f"<td>{'exact file' if exact(x) else 'same model, another file'}</td></tr>"
+                       for x in e2) + "</table>")
+    cands = res.get("candidates") or []
+    if cands:
+        rows = []
+        for c in cands:
+            if c.get("error"):
+                result, why_c = "failed", c["error"]
+            else:
+                result = "used" if c["path"] == m["path"] else "not used"
+                why_c = "rebuilt the most" if c["path"] == m["path"] else "rebuilt less"
+            cf = c.get("found") or {}
+            rows.append(f"<tr><td><code>{e(os.path.basename(c['path']))}</code></td><td>{result}</td>"
+                        f"<td>{cf.get('kv_v_cells', '-')}</td><td>{cf.get('token_runs', '-')}</td>"
+                        f"<td>{e(why_c)}</td></tr>")
+        out.append("<table><tr><th>Candidate file</th><th>Result</th><th>E2 cells</th><th>E1 word lists</th>"
+                   "<th>Why</th></tr>" + "".join(rows) + "</table>")
+    return "".join(out)
+
+
 def _model_check(r: dict) -> str:
     """One session's model check: the chosen file, its gaps and shape, and every candidate."""
     e = html.escape
@@ -423,14 +496,7 @@ def _model_check(r: dict) -> str:
         out.append(f"<p>Used: <code>{e(os.path.basename(m['path']))}</code> · median gap V "
                    f"{_gap(chk.get('v_gap'))}, K {_gap(chk.get('k_gap'))} · tokens for the check from {e(how)}"
                    f"</p>")
-        sh = m.get("shape") or {}
-        keys = [("name", "Name"), ("architecture", "Architecture"), ("file_type", "Quantisation (file type)"),
-                ("n_layer", "Layers"), ("n_vocab", "Vocabulary"), ("n_embd", "Embedding width"),
-                ("n_head", "Attention heads"), ("n_head_kv", "KV heads"), ("head_dim", "Head width"),
-                ("tok_embd_type", "token_embd type"), ("attn_k0_type", "blk.0.attn_k type"),
-                ("attn_v0_type", "blk.0.attn_v type")]
-        out.append("<table><tr><th>Model shape</th><th>Value</th></tr>" + "".join(
-            f"<tr><td>{n}</td><td>{e(str(sh.get(k, '-')))}</td></tr>" for k, n in keys) + "</table>")
+        out.append(_shape_table(m.get("shape") or {}))
     ss = chk.get("slot_shape") or {}
     if ss:
         out.append("<p class='muted'>Slot: " + e(", ".join(f"{k} {v}" for k, v in ss.items())) + "</p>")
@@ -685,7 +751,7 @@ def render(rep: dict) -> str:
     tl = "".join(f"<tr><td>{_when(t)}</td><td>{e(item)}</td><td><code>{e(src)}</code></td><td>{e(what)}</td></tr>"
                  for t, item, src, what in rep["timeline"])
     per_session = "".join(_session(r, rep["items"]) for r in rec)
-    checks = "".join(_model_check(r) for r in rec)
+    checks = "".join(_model_check(r) for r in rec) + "".join(_memory_model_check(m) for m in rep["memory"])
     acts = "".join(f"<tr><td>{_when(x['utc'])}</td><td>{e(x['action'])}</td><td>{e(x['user'])}@{e(x['host'])}</td>"
                    f"<td><code class='hash'>{e(x['prev_sha256'][:16])}…</code></td></tr>" for x in rep["actions"])
 
@@ -772,7 +838,9 @@ identical memory entries); the K check recomputes the key and value for each con
 <p class="muted">Before recovery, every candidate model file is compared with the session: its shape must fit,
 then layer-0 V and K are recomputed for the session's tokens. The gap is |stored − recomputed| / |stored|;
 at or below the cache's noise floor (1e-4 F16, 2e-3 q8_0) means the exact file, up to 10% another file of the
-same model.</p>
+same model. A memory image holds no session header, so every candidate file is run on it and the one that
+rebuilds the most is kept: the model's working memory (E2) found in RAM gives a median gap the same way; word
+lists (E1) alone only show that the file's vocabulary decodes them (the same family of models).</p>
 {checks or "<p>None yet.</p>"}
 
 <h2 id="keyword-hits">Keyword hits</h2>
