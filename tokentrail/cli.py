@@ -433,6 +433,12 @@ def recover_memory(case: Case, man: dict, candidates: list[str], cache: str | No
             raise RuntimeError("; ".join(f"{os.path.basename(t['path'])}: {t['error']}" for t in tried))
         best = max(usable, key=lambda t: t["score"])
         r = best["result"]
+        try:  # the shape with the quantisation, for the report's model check
+            from tt_common import Model
+
+            r["model"]["shape"] = model_shape(Model(best["path"]))
+        except Exception:
+            pass  # the report falls back to the fingerprint memkv recorded
         res.update(status="ok", model=r["model"], found=r["found"], not_found=r["not_found"],
                    layouts_checked=r["layouts_checked"], e2_sessions=r["e2_sessions"],
                    e1_token_runs=r["e1_token_runs"], chat_texts=r["chat_texts"],
