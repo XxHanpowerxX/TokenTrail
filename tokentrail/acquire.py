@@ -117,6 +117,7 @@ class EvidenceItem:
     ctime: Optional[float] = None
     crtime: Optional[float] = None    # created; only from a file-system record inside an image
     fs_record: Optional[dict] = None  # carved item: the image's file-system record of its file
+    memory_times: Optional[list] = None  # memory-scan item: times found in memory near it (not verified)
     carved_path: Optional[str] = None     # where we wrote the recovered bytes, if any
     collected_path: Optional[str] = None  # where we copied the source artifact, if any
     extraction: Optional[dict] = None     # slot token-history extraction summary
@@ -737,7 +738,7 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
             skip_db: bool = False, mem_scan: bool = False,
             anchors: Optional[dict[int, str]] = None,
             min_run: int = MIN_TOKEN_RUN, vocab_size: int = VOCAB_MAX,
-            collect_kinds: Optional[tuple] = None) -> dict:
+            collect_kinds: Optional[tuple] = None, captured: Optional[float] = None) -> dict:
     path = Path(path)
     out = Path(out_dir) if out_dir else None
     if not path.exists():
@@ -770,6 +771,13 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
                 manifest["filesystem"] = {"notes": fs_notes, "items_with_times": fsmeta.apply(items, records)}
             if mem_scan:
                 items += acquire_memory(path, out, anchors, min_run, vocab_size)
+                # memory has no file system: the capture time, and times written near the chats
+                from tokentrail import memtimes
+
+                cap = memtimes.capture_info(path, captured)
+                manifest["capture"] = cap
+                manifest["capture"]["items_with_times"] = memtimes.content_times(
+                    path, items, latest=cap["captured"] + 86400)
         else:
             manifest["mode"] = "single-file"
             it = acquire_file(path, "fs-00000", skip_db=skip_db)
