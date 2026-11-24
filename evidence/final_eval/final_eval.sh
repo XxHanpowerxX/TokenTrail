@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Final evaluation: TokenTrail at one commit over the whole Part A evidence set.
 set -u
-cd /c/Users/User/Downloads/TT_final
-PY=/c/Users/User/Downloads/TokenTrail/poc/.venv/Scripts/python.exe
-EV=/c/Users/User/Downloads/TokenTrail/drive_upload
-WORK=/c/Users/User/Downloads/TT_final_work
+cd "$(git rev-parse --show-toplevel)"
+PY=${PY:-poc/.venv/Scripts/python.exe}
+EV=${EV:?set EV to the drive_upload folder}
+WORK=${WORK:-./final_eval_work}
 MODEL=$EV/model/Qwen3-8B-Q4_K_M.gguf
 export OMP_NUM_THREADS=8 PYTHONIOENCODING=utf-8
 mkdir -p "$WORK/cases" "$WORK/logs"
 LOG=$WORK/logs/run.log
 echo "commit $(git rev-parse HEAD) start $(date -Iseconds)" | tee -a "$LOG"
+echo "pytsk3 $($PY -c "import pytsk3;print(pytsk3.TSK_VERSION_STR)")" | tee -a "$LOG"
 
 step() {  # case, ingest args...
   local case=$1; shift
@@ -18,10 +19,16 @@ step() {  # case, ingest args...
   $PY -m tokentrail ingest "$@" --case "$WORK/cases/$case" >> "$WORK/logs/$case.log" 2>&1 || echo "   ingest FAILED" | tee -a "$LOG"
   echo "   ingest $(( $(date +%s) - t0 ))s" | tee -a "$LOG"
 }
+report() {
+  local case=$1 t0=$(date +%s)
+  $PY -m tokentrail report --case "$WORK/cases/$case" >> "$WORK/logs/$case.log" 2>&1 || echo "   report FAILED" | tee -a "$LOG"
+  echo "   report $case $(( $(date +%s) - t0 ))s" | tee -a "$LOG"
+}
 recover() {
   local case=$1 t0=$(date +%s)
   $PY -m tokentrail recover --case "$WORK/cases/$case" --model "$MODEL" >> "$WORK/logs/$case.log" 2>&1 || echo "   recover FAILED" | tee -a "$LOG"
   echo "   recover $case $(( $(date +%s) - t0 ))s" | tee -a "$LOG"
+  report "$case"
 }
 
 for cap in q8b_think_off_fa_on q8b_think_on_fa_on; do
