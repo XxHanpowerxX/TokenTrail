@@ -7,7 +7,7 @@ ingest, recover and report for every case, then the comparison scorer.
 - Run: 2026-11-24 20:35 to 22:19 SGT, Windows 11, Python 3.14, `poc/.venv` with `requirements.txt` (pytsk3 4.15.0), `OMP_NUM_THREADS=8`
 - Model for recover: `model/Qwen3-8B-Q4_K_M.gguf` (sha256 `d98cdcbd…5785`)
 - Inputs and their SHA-256: `inputs.sha256` (lines from the Drive upload's `SHA256SUMS.txt`; all 160 files checked OK)
-- Script: `final_eval.sh` (`EV=<drive_upload> bash evidence/final_eval/final_eval.sh`); log: `run.log`
+- Script: `final_eval.sh` (`EV=<drive_upload> bash evidence/final_eval/final_eval.sh`); log: `run_log.txt`
 - Scorer: `python -m experiments.comparison.run <drive_upload> <work> tokentrail`
 - No ingest, recover or report failed. Every case's HTML report was written.
 
