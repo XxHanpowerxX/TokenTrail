@@ -1,0 +1,58 @@
+commit cef311608565d858d0d5d3e9380059f94e840607 start 2026-11-24T20:35:51+08:00
+pytsk3 4.15.0
+== slots__q8b_think_off_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_off_fa_on/c1_insider.bin (20:35:51)
+   ingest 1s
+== slots__q8b_think_off_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_off_fa_on/c2_medical.bin (20:35:52)
+   ingest 0s
+== slots__q8b_think_off_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_off_fa_on/c3_finance.bin (20:35:52)
+   ingest 0s
+== slots__q8b_think_off_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_off_fa_on/c4_multilingual.bin (20:35:53)
+   ingest 0s
+   recover slots__q8b_think_off_fa_on 74s
+   report slots__q8b_think_off_fa_on 0s
+== slots__q8b_think_on_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_on_fa_on/c1_insider.bin (20:37:08)
+   ingest 0s
+== slots__q8b_think_on_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_on_fa_on/c2_medical.bin (20:37:08)
+   ingest 1s
+== slots__q8b_think_on_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_on_fa_on/c3_finance.bin (20:37:09)
+   ingest 0s
+== slots__q8b_think_on_fa_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/slots/q8b_think_on_fa_on/c4_multilingual.bin (20:37:09)
+   ingest 1s
+   recover slots__q8b_think_on_fa_on 60s
+   report slots__q8b_think_on_fa_on 1s
+== disk_images__q8b_deleted ingest /c/Users/User/Downloads/TokenTrail/drive_upload/disk_images/q8b_deleted/disk.img --image (20:38:11)
+   ingest 7s
+   recover disk_images__q8b_deleted 73s
+   report disk_images__q8b_deleted 0s
+== ollama_dumps__ollama_q8b_think_off ingest /c/Users/User/Downloads/TokenTrail/drive_upload/ollama_dumps/ollama_q8b_think_off/runner.dmp --memory (20:39:31)
+   ingest 48s
+   recover ollama_dumps__ollama_q8b_think_off 678s
+   report ollama_dumps__ollama_q8b_think_off 1s
+== ollama_dumps__ollama_q8b_think_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/ollama_dumps/ollama_q8b_think_on/runner.dmp --memory (20:51:38)
+   ingest 54s
+   recover ollama_dumps__ollama_q8b_think_on 826s
+   report ollama_dumps__ollama_q8b_think_on 0s
+== lmstudio_dumps__lmstudio_q8b_think_off ingest /c/Users/User/Downloads/TokenTrail/drive_upload/lmstudio_dumps/lmstudio_q8b_think_off/runner.dmp --memory (21:06:18)
+   ingest 71s
+   recover lmstudio_dumps__lmstudio_q8b_think_off 944s
+   report lmstudio_dumps__lmstudio_q8b_think_off 0s
+== lmstudio_dumps__lmstudio_q8b_think_on ingest /c/Users/User/Downloads/TokenTrail/drive_upload/lmstudio_dumps/lmstudio_q8b_think_on/runner.dmp --memory (21:23:14)
+   ingest 80s
+   recover lmstudio_dumps__lmstudio_q8b_think_on 1127s
+   report lmstudio_dumps__lmstudio_q8b_think_on 1s
+== ram_image_ollama_vm ingest /c/Users/User/Downloads/TokenTrail/drive_upload/ram_image_ollama_vm/ram.raw --memory (21:43:22)
+   ingest 177s
+   recover ram_image_ollama_vm 1985s
+   report ram_image_ollama_vm 0s
+== scoring (22:19:24)
+[{'evidence': 'slots/q8b_think_off_fa_on', 'capture': 'q8b_think_off_fa_on', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}, {'evidence': 'slots/q8b_think_off_fa_on', 'capture': 'q8b_think_off_fa_on', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}]
+[{'evidence': 'slots/q8b_think_on_fa_on', 'capture': 'q8b_think_on_fa_on', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}, {'evidence': 'slots/q8b_think_on_fa_on', 'capture': 'q8b_think_on_fa_on', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}]
+[{'evidence': 'disk_images/q8b_deleted', 'capture': 'both q8b llama.cpp captures', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '16/26', 'with_role': '29/39'}, {'evidence': 'disk_images/q8b_deleted', 'capture': 'both q8b llama.cpp captures', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '20/20', 'user': '13/13', 'assistant': '16/26', 'with_role': '29/39'}]
+[{'evidence': 'ollama_dumps/ollama_q8b_think_off', 'capture': 'ollama_q8b_think_off', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}, {'evidence': 'ollama_dumps/ollama_q8b_think_off', 'capture': 'ollama_q8b_think_off', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}]
+[{'evidence': 'ollama_dumps/ollama_q8b_think_on', 'capture': 'ollama_q8b_think_on', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}, {'evidence': 'ollama_dumps/ollama_q8b_think_on', 'capture': 'ollama_q8b_think_on', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}]
+[{'evidence': 'lmstudio_dumps/lmstudio_q8b_think_off', 'capture': 'lmstudio_q8b_think_off', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}, {'evidence': 'lmstudio_dumps/lmstudio_q8b_think_off', 'capture': 'lmstudio_q8b_think_off', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}]
+[{'evidence': 'lmstudio_dumps/lmstudio_q8b_think_on', 'capture': 'lmstudio_q8b_think_on', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}, {'evidence': 'lmstudio_dumps/lmstudio_q8b_think_on', 'capture': 'lmstudio_q8b_think_on', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '20/20', 'user': '13/13', 'assistant': '13/13', 'with_role': '26/26'}]
+[{'evidence': 'ram_image_ollama_vm', 'capture': 'ollama_vm_q8b_think_off', 'tool': 'tokentrail', 'method': 'E1', 'canaries': '20/20', 'user': '13/13', 'assistant': '12/13', 'with_role': '25/26'}, {'evidence': 'ram_image_ollama_vm', 'capture': 'ollama_vm_q8b_think_off', 'tool': 'tokentrail', 'method': 'E2', 'canaries': '5/20', 'user': '2/13', 'assistant': '0/13', 'with_role': '0/26'}]
+app_state/with_chats: nothing to score
+app_state/after_deletion: nothing to score
+done 2026-11-24T22:19:25+08:00
