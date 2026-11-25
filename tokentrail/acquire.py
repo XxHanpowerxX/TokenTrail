@@ -193,12 +193,28 @@ def _looks_like_conversation_json(path: Path, head: bytes) -> bool:
 # Acquire: a single file on the filesystem                                     #
 # --------------------------------------------------------------------------- #
 def _stat_times(st: os.stat_result) -> dict:
-    return {"mtime": st.st_mtime, "atime": st.st_atime, "ctime": st.st_ctime}
+    """The file's times as the operating system reports them.
+
+    On Windows st_ctime is the creation time, not a metadata change: it is recorded as crtime
+    (from st_birthtime on Python 3.12+), and no metadata-change time is recorded. Elsewhere st_ctime
+    is the metadata-change time, and st_birthtime (macOS, some Linux builds) the creation time.
+    """
+    times = {"mtime": st.st_mtime, "atime": st.st_atime}
+    birth = getattr(st, "st_birthtime", None)
+    if os.name == "nt":
+        times["crtime"] = birth if birth is not None else st.st_ctime
+    else:
+        times["ctime"] = st.st_ctime
+        if birth is not None:
+            times["crtime"] = birth
+    return times
 
 
 def acquire_file(path: Path, item_id: str, skip_db: bool = False) -> Optional[EvidenceItem]:
     """Classify and record one filesystem file; parse it if it is a slot."""
     try:
+        # times first: reading the file below can set its last-access time to now
+        before = path.stat()
         head = _read_head(path)
     except Exception as e:
         return EvidenceItem(id=item_id, kind="unknown", discovered_via="filesystem",
@@ -225,7 +241,7 @@ def acquire_file(path: Path, item_id: str, skip_db: bool = False) -> Optional[Ev
     item = EvidenceItem(
         id=item_id, kind=kind, discovered_via="filesystem", source=str(path),
         size=st.st_size, sha256=ex.sha256 if ex else tt.sha256_file(path), notes=notes,
-        **_stat_times(st),
+        **_stat_times(before),
     )
     if ex:
         item.extraction = ex.summary()
