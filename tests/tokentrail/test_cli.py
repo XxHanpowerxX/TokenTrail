@@ -63,6 +63,17 @@ def run(*argv: str) -> tuple[int, str]:
     return code, out.getvalue()
 
 
+def expected_file_events(path) -> list:
+    """Timeline events of a file ingested in place, as the platform reports its times."""
+    st = os.stat(path)
+    events = ["modified", "last accessed (may include this acquisition)"]
+    if os.name == "nt" or getattr(st, "st_birthtime", None) is not None:
+        events.append("created")
+    if os.name != "nt":
+        events.append("changed (metadata)")
+    return events
+
+
 class Tokens(unittest.TestCase):
     def test_plain_and_packed(self):
         self.assertEqual(tokens.unpack([5, 6])["ids"], [5, 6])
@@ -797,7 +808,7 @@ class ReportSections(SlotCase):
                 for r in rows
                 if "s.slot</code>" in r
             ),
-            ["changed (metadata)", "modified", "opened"],
+            sorted(expected_file_events(self.ev / "s.slot")),
         )
         self.assertIn('href="#timeline"', page)
         self.assertNotIn("How was this recovered?", page)

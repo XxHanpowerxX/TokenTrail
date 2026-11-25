@@ -29,8 +29,11 @@ LIMITS = [
     "earlier replies.",
     "Memory images: if the engine ran on a graphics card (GPU offload), its working memory was in GPU "
     "memory, which a normal RAM capture does not contain.",
-    "Rebuilding words from the model's working memory (method 2) has been validated only for Qwen3 4B "
-    "Thinking 2507 (Q4_K_M) on llama.cpp build b11793.",
+    "Rebuilding words from the model's working memory (method 2) has been validated on Qwen3 4B and 8B "
+    "(Q4_K_M) with llama.cpp b11793/b11889 slot files and Ollama/LM Studio process dumps. On raw RAM images "
+    "it is limited unless the process memory is rebuilt first (#65).",
+    "A file's last-access time is set by any read, including this tool's own acquisition and copies "
+    "made before it; it is shown as \"last accessed\", not as user activity.",
     "Not checked yet: comparison with the chat application's own history to detect "
     "deleted chats, application-specific formats of Ollama and LM Studio, and recovery of deleted files "
     "from file-system records (deleted sessions are found in raw images by signature only).",
@@ -200,7 +203,10 @@ def build(case: Case, search: dict | None = None) -> dict:
     timeline = []  # file-system times: of files, and of carved items whose file the image's file system records
     near = {}  # (dump, offset, time) -> (the time found in memory, [(distance, chat item)])
     for it in items:
-        events = (("crtime", "created"), ("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", "opened"))
+        # last access: for a file read in place, any read sets it, this acquisition's included
+        accessed = ("last accessed (may include this acquisition)" if it.get("discovered_via") == "filesystem"
+                    else "last accessed")
+        events = (("crtime", "created"), ("mtime", "modified"), ("ctime", "changed (metadata)"), ("atime", accessed))
         rec = it.get("fs_record")
         where = it["source"]
         if rec:  # a carved item: name the file the image's file system records at that offset
@@ -855,8 +861,9 @@ lists (E1) alone only show that the file's vocabulary decodes them (the same fam
 {f"<table><tr><th>Model file</th><th>SHA-256</th></tr>{models}</table>" if models else "<p>None yet.</p>"}
 
 <h2 id="timeline">Timeline</h2>
-<p class="muted">File times (modified, metadata changed, opened) of every item found as a file, from the
-evidence's file system. An item carved out of a disk image has them only when the image's own file system
+<p class="muted">File times (created, modified, metadata changed, last accessed) of every item found as a file,
+from the evidence's file system. Windows records no metadata-change time, only the creation time. Any read sets
+a file's last-access time, this tool's acquisition and earlier copies included, so it is not evidence of use. An item carved out of a disk image has them only when the image's own file system
 (NTFS, ext4, FAT ...) still records the file whose data starts where the item was carved, deleted files
 included; that record's created time is shown too. A memory image has no file system: it shows when the
 memory was captured (from a .dmp header, else the dump file's modified time or the time the examiner gave),
