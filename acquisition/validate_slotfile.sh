@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 #
-# validate_slotfile.sh — TokenTrail end-to-end format validation
-# ===============================================================
-# Spins up a REAL llama.cpp server with slot-save enabled, runs a scripted
-# conversation, saves a slot file, then PROVES the extractor by decoding the
-# tokens it recovered and checking they are the actual conversation we sent.
-#
-# The decode is done through the running server's /detokenize endpoint, so no
-# extra Python packages are needed. A PASS means tokentrail_extract.py reads the
-# real on-disk slot format of THIS llama.cpp build correctly. This is the
-# Week-1 go/no-go check, automated.
+# validate_slotfile.sh: check that tokentrail/extract.py reads this llama.cpp build's slot files.
+# Starts llama-server with slot saving, runs a scripted chat, saves a slot, and decodes the tokens
+# the extractor read with the server's /detokenize: the chat's text must come back.
 #
 # Requires: llama-server (from llama.cpp), a .gguf model, curl, jq, python3,
 #           and the repo's tokentrail package.
@@ -53,7 +46,7 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 
-# A distinctive phrase we will look for in the recovered + decoded text.
+# a word the decoded text must contain
 NEEDLE="persistence"
 Q1="List three common Windows ${NEEDLE} techniques."
 Q2="Now show a registry Run key example for the first one."
@@ -79,12 +72,11 @@ chat "$M1" >/dev/null
 save "slotA.bin"; echo "    saved slotA.bin"
 
 echo
-echo "================= GROUND-TRUTH CHECK (decode slotA) ================="
-# 1) extract the token ids from the slot file with OUR parser (via --json)
+echo "== ground-truth check (decode slotA) =="
+# the ids as tokentrail.extract reads them, decoded by the server's tokenizer
 PYTHONPATH="$HERE/.." python3 -m tokentrail.extract "$SLOTDIR/slotA.bin" --json "$SLOTDIR/slotA.json" >/dev/null
 TOKS="$(jq -c '.tokens' "$SLOTDIR/slotA.json")"
 NTOK="$(jq '.tokens | length' "$SLOTDIR/slotA.json")"
-# 2) turn those ids back into text with the server's own tokenizer
 DECODED="$(detok "$TOKS")"
 echo "recovered $NTOK tokens from slotA; decoded text:"
 echo "----------------------------------------------------------------"
@@ -96,7 +88,7 @@ if printf '%s' "$DECODED" | grep -qiF "$NEEDLE"; then
   PASS=1
 fi
 
-# A second capture, purely to show the structure is consistent across sizes.
+# a second, longer slot: the layout must hold at another size
 echo
 echo "[*] extending the conversation (structural comparison) ..."
 M2="$(jq -n --arg q1 "$Q1" --arg q2 "$Q2" \
@@ -108,17 +100,17 @@ for s in slotA slotB; do
   PYTHONPATH="$HERE/.." python3 -m tokentrail.extract "$SLOTDIR/$s.bin" | jq -r --arg s "$s" \
     '(if .tokens_offset == 24 then 4 else 0 end) as $t
      | "    \($s): n_tokens=\(.n_tokens)  tokens_offset=\(.tokens_offset)  kv_blob_offset=\(.kv_blob_offset)  (expect \(.tokens_offset + .n_tokens*4 + $t))",
-       "           kv cells=\(.kv_info.cell_count // "?")  layers=\(.kv_info.n_layer // "?")  slot_end=\(.slot_end // "not parsed")  file size=\(.size)  \(if .slot_end == .size then "(exact end VERIFIED)" else "(exact end NOT verified)" end)"'
+       "           kv cells=\(.kv_info.cell_count // "?")  layers=\(.kv_info.n_layer // "?")  slot_end=\(.slot_end // "not parsed")  file size=\(.size)  \(if .slot_end == .size then "(exact end verified)" else "(exact end not verified)" end)"'
 done
 
 echo
 VER="$("$LLAMA_SERVER" --version 2>&1 | head -1)"
 if [ "$PASS" = "1" ]; then
-  echo ">>> FORMAT VALIDATED: the tokens TokenTrail extracted decode back to the"
+  echo "format validated: the tokens TokenTrail extracted decode back to the"
   echo "    scripted conversation ('${NEEDLE}' found). Parser is correct for:"
   echo "    $VER"
 else
-  echo ">>> NOT confirmed: '${NEEDLE}' was not found in the decoded text."
+  echo "not confirmed: '${NEEDLE}' was not found in the decoded text."
   echo "    Send the decoded block above + this version to review:"
   echo "    $VER"
 fi

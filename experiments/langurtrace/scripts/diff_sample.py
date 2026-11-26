@@ -40,10 +40,10 @@ def name_time(path):
 
 
 def pair(pa, pb, shift):
-    """Pair authors' and our files sharing a key; return (pairs, unpaired authors', unpaired ours).
+    """Pair the authors' files with ours by key; return (pairs, unpaired theirs, unpaired ours).
 
-    Several files under one key pair by the shifted minute in their names, and only when that
-    minute picks exactly one file on each side; the rest stay unpaired rather than guessed.
+    When a key has several files, they pair by the shifted minute in their names. That works only if
+    the minute picks one file on each side. Otherwise the files stay unpaired: no guessing.
     """
     if len(pa) == 1 and len(pb) == 1:
         return [(pa[0], pb[0])], [], []

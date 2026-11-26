@@ -1,64 +1,37 @@
-"""
-TokenTrail - acquisition pipeline  (Module 1: Acquisition & Integrity
-                                    Module 2: Artifact Discovery / Carving)
-=============================================================================
+"""Acquisition: hash and record a file, a folder or a raw disk or memory image. Read-only.
 
-The front of the TokenTrail pipeline. Given ONE of:
+Images are carved for llama.cpp slot and session files, SQLite chat DBs and GGUF models.
+Standard library only.
 
-  * a single file           (a slot/session file, a chat DB, a model, ...)
-  * a directory             (live-triage: walk and classify every file)
-  * a raw disk/memory image (carve embedded artifacts by signature)
-
-it (1) preserves integrity - read-only access, SHA-256 of every input and
-every recovered artifact, with source/offset/timestamps recorded for chain of
-custody; (2) discovers and carves the target artifacts - llama.cpp slot/session
-files (the conversation evidence), plus adjacent SQLite chat DBs and GGUF models
-(needed later for spoliation cross-check and model provenance); and (3) extracts
-the token history from each slot artifact via tokentrail_extract.
-
-Output is a single chain-of-custody evidence manifest (JSON). Carved artifacts
-can optionally be written out for downstream decode / Tier-C work.
-
-Nothing here decodes the KV tensors (that is Tier-C) and nothing modifies the
-input. Decoding token ids -> text happens in the extractor and needs the model
-tokenizer; acquisition itself needs only the standard library.
-
-For RAM images / process dumps, --mem-scan also recovers header-less evidence
-from running engines (Ollama, LM Studio, live llama-server): token-id arrays
-anchored on a chat-template token, and chat-template / chat-JSON text.
-
-Usage:
-  python -m tokentrail.acquire <path> [--out DIR] [--manifest FILE]
-                                       [--image] [--carve-full] [--no-db]
-                                       [--mem-scan] [--anchor-token ID] [--min-run N]
+Usage: python -m tokentrail.acquire <path> [--out DIR] [--manifest FILE] [--image] [--carve-full]
+                                     [--no-db] [--mem-scan] [--anchor-token ID] [--min-run N]
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime as _dt
 import hashlib
 import json
 import mmap
 import os
 import shutil
 import struct
+import sys
 from collections import Counter
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Optional
 
-from tokentrail import extract as tt  # the extractor
+from tokentrail import extract as tt
+from tokentrail.case import utc_now
 
 TOOL = "tokentrail-acquire"
 
-# Byte signatures (on-disk / in-memory representations).
 SIG_GGSN = struct.pack("<I", tt.MAGIC_GGSN)   # llama session file
 SIG_GGSQ = struct.pack("<I", tt.MAGIC_GGSQ)   # llama sequence/slot file
 SIG_SQLITE = b"SQLite format 3\x00"           # Ollama / LM Studio chat DBs
-SIG_GGUF = b"GGUF"                             # model weights (provenance)
+SIG_GGUF = b"GGUF"                             # model weights
 
-# What we scan a raw image for. (kind, signature)
 CARVE_SIGNATURES = [
     ("llama_session", SIG_GGSN),
     ("llama_slot",    SIG_GGSQ),
@@ -66,12 +39,8 @@ CARVE_SIGNATURES = [
     ("gguf_model",    SIG_GGUF),
 ]
 
-# Well-known default locations where local-LLM apps keep artifacts. Home-relative
-# entries are checked under each user's home - this works both on the LIVE machine
-# and under a mounted image root (root/home/<user>, root/Users/<user>, root/root).
-# NOTE: llama.cpp itself has NO default slot-save location (the path is chosen by
-# whoever ran it), so auto mode only finds llama.cpp slots if they happen to sit
-# under one of these app dirs; otherwise point the tool at that directory.
+# Where local-LLM apps keep their files, under each user's home (live machine or a mounted image
+# root). llama.cpp has no default slot-save folder, so auto mode finds slots only under these.
 KNOWN_HOME_SUBPATHS = [
     ".ollama",                                # Ollama: models, logs, keys, history DB
     ".lmstudio",                              # LM Studio: models, conversations
@@ -98,9 +67,6 @@ HEAD_BYTES = 64                       # bytes read to classify a file
 MAX_CARVE_FULL = 512 * 1024 * 1024    # cap when dumping a full carved region
 
 
-# --------------------------------------------------------------------------- #
-# Evidence record (chain of custody)                                           #
-# --------------------------------------------------------------------------- #
 @dataclass
 class EvidenceItem:
     id: str
@@ -124,15 +90,8 @@ class EvidenceItem:
     notes: list[str] = field(default_factory=list)
 
 
-# --------------------------------------------------------------------------- #
-# Integrity helpers                                                            #
-# --------------------------------------------------------------------------- #
 def sha256_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
-
-
-def _utc_now() -> str:
-    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _read_head(path: Path, n: int = HEAD_BYTES) -> bytes:
@@ -140,9 +99,6 @@ def _read_head(path: Path, n: int = HEAD_BYTES) -> bytes:
         return f.read(n)
 
 
-# --------------------------------------------------------------------------- #
-# Classification                                                               #
-# --------------------------------------------------------------------------- #
 def classify_head(head: bytes) -> str:
     if len(head) >= tt.HEADER_SIZE:
         magic = struct.unpack_from("<I", head, 0)[0]
@@ -158,9 +114,7 @@ def classify_head(head: bytes) -> str:
 
 
 def _classify_app_file(path: Path) -> str:
-    """App logs, CLI history and SQLite WALs carry no magic, so they are matched by
-    name, and only under a local-LLM app's folder. A WAL can still hold chats that
-    were deleted from the main DB, which the spoliation check needs."""
+    """Match app logs, CLI history and SQLite WALs (no magic) by name, under an LLM app's folder."""
     if not any(h in str(path).lower() for h in LLM_APP_PATH_HINTS):
         return "unknown"
     name = path.name.lower()
@@ -174,7 +128,7 @@ def _classify_app_file(path: Path) -> str:
 
 
 def _looks_like_conversation_json(path: Path, head: bytes) -> bool:
-    """Cheap heuristic for an LM-Studio-style conversation JSON file."""
+    """Whether a .json file looks like an LM Studio conversation."""
     if path.suffix.lower() != ".json":
         return False
     if path.name.lower().endswith(".conversation.json"):
@@ -189,15 +143,11 @@ def _looks_like_conversation_json(path: Path, head: bytes) -> bool:
     return ('"role"' in chunk and '"content"' in chunk) or '"messages"' in chunk
 
 
-# --------------------------------------------------------------------------- #
-# Acquire: a single file on the filesystem                                     #
-# --------------------------------------------------------------------------- #
 def _stat_times(st: os.stat_result) -> dict:
-    """The file's times as the operating system reports them.
+    """Return the file's times as the operating system reports them.
 
-    On Windows st_ctime is the creation time, not a metadata change: it is recorded as crtime
-    (from st_birthtime on Python 3.12+), and no metadata-change time is recorded. Elsewhere st_ctime
-    is the metadata-change time, and st_birthtime (macOS, some Linux builds) the creation time.
+    On Windows, st_ctime is the creation time. It is kept as crtime, and no metadata-change time is
+    kept. Elsewhere, st_ctime is the metadata-change time, and st_birthtime (if any) the creation time.
     """
     times = {"mtime": st.st_mtime, "atime": st.st_atime}
     birth = getattr(st, "st_birthtime", None)
@@ -227,9 +177,9 @@ def acquire_file(path: Path, item_id: str, skip_db: bool = False) -> Optional[Ev
     if kind == "unknown":
         kind = _classify_app_file(path)
     if kind == "unknown":
-        return None   # not an artifact we track
+        return None
     if skip_db and kind in ("sqlite_db", "sqlite_wal"):
-        return None   # --no-db: do not read/hash SQLite databases (privacy on real machines)
+        return None
 
     st = path.stat()
     ex, notes = None, []
@@ -245,13 +195,13 @@ def acquire_file(path: Path, item_id: str, skip_db: bool = False) -> Optional[Ev
     )
     if ex:
         item.extraction = ex.summary()
-        item.extraction["tokens"] = ex.tokens        # keep the ids in the manifest
+        item.extraction["tokens"] = ex.tokens
         item.notes += ex.notes
     return item
 
 
 def acquire_directory(root: Path, skip_db: bool = False) -> list[EvidenceItem]:
-    """Live-triage: walk a directory tree, record every tracked artifact."""
+    """Walk a folder and record every tracked file."""
     items: list[EvidenceItem] = []
     n = 0
     for dirpath, _dirs, files in os.walk(root, onerror=lambda e: None):
@@ -266,26 +216,6 @@ def acquire_directory(root: Path, skip_db: bool = False) -> list[EvidenceItem]:
     return items
 
 
-# --------------------------------------------------------------------------- #
-# Acquire: carve a raw disk / memory image                                     #
-# --------------------------------------------------------------------------- #
-def _plausible_gguf(mm, off: int, size: int) -> bool:
-    """"GGUF" is common by chance in weights; a real header has sane version and counts."""
-    if off + 24 > size:
-        return False
-    version, n_tensors, n_kv = struct.unpack_from("<IQQ", mm, off + 4)
-    return 1 <= version <= 8 and n_tensors < 1 << 20 and n_kv < 1 << 20
-
-
-def _plausible_slot(mm, off: int, size: int) -> bool:
-    """Whether a ggsq/ggsn magic at `off` starts a real slot/session header, not random bytes."""
-    if off + 24 > size:  # too close to the end for a header
-        return False
-    version, f8, f12 = struct.unpack_from("<IIi", mm, off + 4)  # u32s after the magic
-    n_tokens = struct.unpack_from("<I", mm, off + 20)[0] if f12 < 0 else f8  # extended: -1 at +12
-    return 1 <= version <= 32 and n_tokens <= tt.MAX_PLAUSIBLE_TOKENS  # slot v4, session v11
-
-
 def _scan_signatures(mm) -> list[dict]:
     """Return every signature hit in the mapped image, sorted by offset."""
     hits: list[dict] = []
@@ -296,10 +226,15 @@ def _scan_signatures(mm) -> list[dict]:
             i = mm.find(sig, start)
             if i == -1:
                 break
-            if kind == "gguf_model":
-                ok = _plausible_gguf(mm, i, size)
-            else:
-                ok = kind not in ("llama_slot", "llama_session") or _plausible_slot(mm, i, size)
+            # the magics occur by chance in binary data: a real header has sane fields
+            ok = kind == "sqlite_db" or i + 24 <= size
+            if ok and kind == "gguf_model":
+                version, n_tensors, n_kv = struct.unpack_from("<IQQ", mm, i + 4)
+                ok = 1 <= version <= 8 and n_tensors < 1 << 20 and n_kv < 1 << 20
+            elif ok and kind != "sqlite_db":
+                version, f8, f12 = struct.unpack_from("<IIi", mm, i + 4)
+                n_tokens = struct.unpack_from("<I", mm, i + 20)[0] if f12 < 0 else f8  # extended layout
+                ok = 1 <= version <= 32 and n_tokens <= tt.MAX_PLAUSIBLE_TOKENS  # slot v4, session v11
             if ok:
                 hits.append({"offset": i, "kind": kind})
             start = i + 1
@@ -309,11 +244,10 @@ def _scan_signatures(mm) -> list[dict]:
 
 def acquire_image(path: Path, out_dir: Optional[Path] = None,
                   carve_full: bool = False, skip_db: bool = False) -> list[EvidenceItem]:
-    """
-    Carve a raw disk/memory image for embedded artifacts by signature. For each
-    slot/session hit the token history is extracted directly from the mapped
-    image (no copy needed). The KV blob is only *located* - its extent is bounded
-    by the next artifact header or EOF, since the header does not record a length.
+    """Carve an image by signature.
+
+    A slot ends where its KV structure ends, if that parses. Else it ends at the next slot header,
+    or at the end of the image.
     """
     items: list[EvidenceItem] = []
     size = path.stat().st_size
@@ -324,9 +258,7 @@ def acquire_image(path: Path, out_dir: Optional[Path] = None,
         try:
             hits = _scan_signatures(mm)
             claimed_until = -1   # end of the last exactly-carved slot
-            # Bound a carved slot by the NEXT REAL SLOT/SESSION header, not by the
-            # next signature of any kind: a chance "GGUF"/"SQLite" byte run inside a
-            # slot's KV blob must not truncate the carve (card-2 #3).
+            # the next slot header only: a chance "GGUF" or "SQLite" in a KV blob is not its end
             slot_offsets = sorted(h["offset"] for h in hits
                                   if h["kind"] in ("llama_slot", "llama_session"))
 
@@ -343,10 +275,8 @@ def acquire_image(path: Path, out_dir: Optional[Path] = None,
                     try:
                         ex = tt.parse_slot_buffer(mm, off, source=src, region_end=region_end)
                     except tt.SlotFormatError:
-                        # a magic can occur by chance in binary data; skip quietly
                         continue
                     if ex.slot_end is not None:
-                        # KV structure walked: the slot's exact extent is known
                         exact = mm[off:ex.slot_end]
                         it = EvidenceItem(
                             id=item_id, kind=kind, discovered_via="carved", source=src,
@@ -356,8 +286,7 @@ def acquire_image(path: Path, out_dir: Optional[Path] = None,
                                    f"the KV structure); sha256 over the whole slot"] + ex.notes,
                         )
                         carve_end = claimed_until = ex.slot_end
-                    else:
-                        # exact token-complete slice (header + tokens): small & certain
+                    else:  # only header and tokens are certain: those are hashed
                         tok_slice = bytes(mm[off: ex.kv_blob_offset])
                         it = EvidenceItem(
                             id=item_id, kind=kind, discovered_via="carved", source=src,
@@ -373,18 +302,20 @@ def acquire_image(path: Path, out_dir: Optional[Path] = None,
                     it.extraction["tokens"] = ex.tokens
                     it.extraction["kv_region_end"] = region_end
                     if out_dir is not None:
-                        it.carved_path = _write_carved(
-                            out_dir, item_id, mm, off, ex.kv_blob_offset, carve_end,
-                            exact=ex.slot_end is not None)
+                        out_dir.mkdir(parents=True, exist_ok=True)
+                        if ex.slot_end is None:
+                            carve_end = min(carve_end, off + MAX_CARVE_FULL)
+                        dest = out_dir / f"{item_id}.slot.bin"
+                        dest.write_bytes(bytes(mm[off:carve_end]))
+                        it.carved_path = str(dest)
                     items.append(it)
 
-                else:  # sqlite_db / gguf_model -> record location (spoliation / provenance)
+                else:  # sqlite_db / gguf_model: location and a hash only
                     if skip_db and kind == "sqlite_db":
                         continue
                     all_offsets = sorted(x["offset"] for x in hits)
                     region_end = next((o for o in all_offsets if o > off), size)
-                    # hash a bounded window so a huge DB/model doesn't dominate
-                    window_end = min(region_end, off + (16 << 20))  # 16 MiB window
+                    window_end = min(region_end, off + (16 << 20))  # models are GBs: hash 16 MiB
                     blob = bytes(mm[off:window_end])
                     items.append(EvidenceItem(
                         id=item_id, kind=kind, discovered_via="carved", source=src,
@@ -398,25 +329,8 @@ def acquire_image(path: Path, out_dir: Optional[Path] = None,
     return items
 
 
-def _write_carved(out_dir: Path, item_id: str, mm, start: int,
-                  tok_end: int, end: int, exact: bool = False) -> str:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    if not exact:
-        end = min(end, start + MAX_CARVE_FULL)
-    dest = out_dir / f"{item_id}.slot.bin"
-    with open(dest, "wb") as o:
-        o.write(bytes(mm[start:end]))
-    return str(dest)
-
-
-# --------------------------------------------------------------------------- #
-# Memory scan: header-less conversation evidence in RAM / process dumps        #
-# --------------------------------------------------------------------------- #
-# A running engine (Ollama, LM Studio, a live llama-server) never writes a ggsq
-# header for the active chat: the token history sits in memory as a bare int32
-# (llama.cpp) or int64 (Go) array, and the rendered prompt / request JSON as
-# text. So a memory image is scanned for (a) token-id runs anchored on a chat-
-# template special token and (b) chat-template / chat-JSON text.
+# A running engine keeps the active chat with no ggsq header: tokens as a bare int32 (llama.cpp) or
+# int64 (Go) array, prompt and request JSON as text. Token runs are found by a chat-template token.
 DEFAULT_ANCHOR_TOKENS = {
     151644: "<|im_start|> (Qwen / ChatML)",
     128000: "<|begin_of_text|> (Llama 3)",
@@ -456,10 +370,11 @@ def _token_run_bounds(mm, hit: int, width: int, vocab_max: int) -> tuple[int, in
 
 
 def _deinterleave(ids: list[int]) -> tuple[list[int], int]:
-    """A token field inside a struct array (or an int64 array read as int32)
-    shows up as [id, 0, ..., id, 0, ...] starting at the anchor (ids[0]). Take the
-    longest prefix whose off-stride slots are all zero; larger strides first, so
-    {id,0,0,0} isn't read as stride 2. Returns (token ids, stride)."""
+    """Return (ids, stride) for a token field in an array of structs: [id, 0, ..., id, 0, ...].
+
+    Takes the longest prefix whose off-stride slots are all zero. Larger strides are tried first, so
+    {id, 0, 0, 0} is not read as stride 2.
+    """
     for stride in (4, 3, 2):
         k = 0
         while k < len(ids) and (k % stride == 0 or ids[k] == 0):
@@ -471,8 +386,7 @@ def _deinterleave(ids: list[int]) -> tuple[list[int], int]:
 
 
 def _is_index_table(ids: list[int]) -> bool:
-    """Tokenizer/vocab tables (128000, 128001, ... or steps of 256) are not text:
-    in real token streams consecutive differences are not mostly constant."""
+    """Whether ids mostly step by one constant, as a vocabulary table does and text does not."""
     diffs = Counter(b - a for a, b in zip(ids, ids[1:]))
     return bool(diffs) and diffs.most_common(1)[0][1] > len(ids) // 2
 
@@ -495,8 +409,7 @@ def scan_token_runs(mm, anchors: dict[int, str], min_run: int = MIN_TOKEN_RUN,
             a, b = _token_run_bounds(mm, hit, width, vocab_max)
             covered.append((a, b))
             ids = list(struct.unpack_from(f"<{(b - a) // width}{fmt[1]}", mm, a))
-            # a transcript starts at its template anchor; what precedes it is
-            # usually heap bytes that happen to be small ints - keep it as a note
+            # a transcript starts at its anchor; what precedes it is usually heap bytes: kept as a note
             first = next(k for k, v in enumerate(ids) if v in anchors)
             leading, ids = ids[:first], ids[first:]
             a += first * width
@@ -577,8 +490,7 @@ def acquire_memory(path: Path, out_dir: Optional[Path] = None,
                    anchors: Optional[dict[int, str]] = None,
                    min_run: int = MIN_TOKEN_RUN,
                    vocab_size: int = VOCAB_MAX) -> list[EvidenceItem]:
-    """Scan a RAM image / process dump for header-less token runs and chat text.
-    Pass the model's exact vocab_size: ids at or above it end a run."""
+    """Find header-less token runs and chat text in a memory image; ids >= vocab_size end a run."""
     anchors = anchors or DEFAULT_ANCHOR_TOKENS
     items: list[EvidenceItem] = []
     if path.stat().st_size == 0:
@@ -636,25 +548,9 @@ def acquire_memory(path: Path, out_dir: Optional[Path] = None,
     return items
 
 
-# --------------------------------------------------------------------------- #
-# Collection: copy the discovered filesystem artifacts out                     #
-# --------------------------------------------------------------------------- #
-def _unique_dest(out: Path, name: str) -> Path:
-    dest = out / name
-    i = 1
-    while dest.exists():
-        dest = out / f"{dest.stem}.{i}{dest.suffix}"
-        i += 1
-    return dest
-
-
 def collect_items(items: list[EvidenceItem], out_dir: str | Path,
                   kinds: Optional[tuple] = None) -> None:
-    """
-    Copy each filesystem-discovered artifact into out_dir (preserving mtime).
-    This is the 'extract the artifacts from the system' step. Carved-from-image
-    items are already written by the carver, so they are skipped here.
-    """
+    """Copy each file-system item into out_dir, keeping its times (carved items are already written)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     for it in items:
@@ -668,23 +564,18 @@ def collect_items(items: list[EvidenceItem], out_dir: str | Path,
         src = Path(it.source)
         if not src.is_file():
             continue
-        dest = _unique_dest(out, f"{it.id}__{src.name}")
+        dest, i = out / f"{it.id}__{src.name}", 1
+        while dest.exists():
+            dest, i = out / f"{dest.stem}.{i}{dest.suffix}", i + 1
         try:
-            shutil.copy2(src, dest)   # copy2 preserves timestamps
+            shutil.copy2(src, dest)
             it.collected_path = str(dest)
         except Exception as e:
             it.notes.append(f"collect failed: {e}")
 
 
-# --------------------------------------------------------------------------- #
-# Auto-triage: sweep the known default locations (no path needed)              #
-# --------------------------------------------------------------------------- #
 def default_locations(root: Optional[Path] = None) -> list[Path]:
-    """
-    Candidate artifact locations. root=None -> the LIVE machine (this user's home
-    plus system dirs). root=<dir> -> treat it as a mounted image root and look
-    under each user home found inside it.
-    """
+    """Known app folders on the live machine (root None), or under each user home of a mounted root."""
     cands: list[Path] = []
     if root is None:
         home = Path.home()
@@ -706,10 +597,7 @@ def default_locations(root: Optional[Path] = None) -> list[Path]:
 
 
 def acquire_auto(roots: Optional[list] = None, skip_db: bool = False):
-    """
-    Sweep the well-known default locations and return (items, scanned_locations).
-    roots=None sweeps the live machine; pass mounted image roots to sweep those.
-    """
+    """Sweep the known app folders (live machine, or the mounted roots); return (items, scanned)."""
     roots = roots if roots else [None]
     candidates: list[Path] = []
     for r in roots:
@@ -736,7 +624,6 @@ def acquire_auto(roots: Optional[list] = None, skip_db: bool = False):
             if it:
                 items.append(it)
 
-    # de-duplicate artifacts by source and re-id
     uniq: dict[str, EvidenceItem] = {}
     for it in items:
         uniq.setdefault(it.source, it)
@@ -746,9 +633,6 @@ def acquire_auto(roots: Optional[list] = None, skip_db: bool = False):
     return items, scanned
 
 
-# --------------------------------------------------------------------------- #
-# Orchestration + manifest                                                     #
-# --------------------------------------------------------------------------- #
 def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
             force_image: bool = False, carve_full: bool = False,
             skip_db: bool = False, mem_scan: bool = False,
@@ -762,7 +646,7 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
 
     manifest = {
         "tool": TOOL,
-        "acquired_utc": _utc_now(),
+        "acquired_utc": utc_now(),
         "input": str(path), "input_size": path.stat().st_size,
     }
 
@@ -772,8 +656,7 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
         if out:
             collect_items(items, out, collect_kinds)
     else:
-        # A single file: carve it if asked or if it is not itself a tracked
-        # artifact (i.e. treat it as an image/container).
+        # a file that is not itself a tracked artifact is carved as an image
         head = _read_head(path)
         kind = classify_head(head)
         if force_image or mem_scan or kind == "unknown":
@@ -803,16 +686,9 @@ def acquire(path: str | Path, *, out_dir: Optional[str | Path] = None,
                 collect_items(items, out, collect_kinds)
 
     manifest["item_count"] = len(items)
-    manifest["counts_by_kind"] = _count_kinds(items)
+    manifest["counts_by_kind"] = dict(Counter(it.kind for it in items))
     manifest["items"] = [asdict(it) for it in items]
     return manifest
-
-
-def _count_kinds(items: list[EvidenceItem]) -> dict:
-    out: dict[str, int] = {}
-    for it in items:
-        out[it.kind] = out.get(it.kind, 0) + 1
-    return out
 
 
 def _print_summary(manifest: dict) -> None:
@@ -837,59 +713,51 @@ def _print_summary(manifest: dict) -> None:
         print(f"    - [{it['kind']}] {loc}{extra}{arrow}")
 
 
-# --------------------------------------------------------------------------- #
-# CLI                                                                          #
-# --------------------------------------------------------------------------- #
 def main() -> int:
-    ap = argparse.ArgumentParser(description="TokenTrail acquisition pipeline")
+    ap = argparse.ArgumentParser(prog="python -m tokentrail.acquire",
+                                 description="Hash and record evidence, and carve images (read-only).")
     ap.add_argument("path", nargs="?",
-                    help="file, directory, or raw image. Omit (or use --auto) to "
-                         "sweep the known default locations automatically.")
+                    help="file, folder or raw image; without it, sweep the known app folders")
     ap.add_argument("--auto", action="store_true",
-                    help="sweep the known local-LLM default locations (no path needed)")
+                    help="sweep the known local-LLM app folders")
     ap.add_argument("--root", action="append", metavar="DIR",
-                    help="in auto mode, sweep known locations under this mounted "
-                         "image root instead of the live machine (repeatable)")
-    ap.add_argument("--out", help="write carved artifacts to this directory")
+                    help="sweep under this mounted image root, not the live machine (repeatable)")
+    ap.add_argument("--out", help="write carved items to this folder")
     ap.add_argument("--manifest", help="write the evidence manifest JSON here")
     ap.add_argument("--image", action="store_true",
-                    help="force raw-image carve mode on a single file")
+                    help="carve a single file as an image, even if it is itself a slot")
     ap.add_argument("--carve-full", action="store_true",
-                    help="dump the full candidate region (header..next artifact), not just the token-complete slice")
+                    help="write a slot up to the next header, not only its header and tokens")
     ap.add_argument("--no-db", action="store_true",
-                    help="skip SQLite databases entirely (do not read/hash them). "
-                         "Use on a real machine to avoid touching browser/app DBs.")
+                    help="do not read or hash SQLite databases (for real machines)")
     ap.add_argument("--mem-scan", action="store_true",
-                    help="RAM image / process dump: also find header-less token-id "
-                         "runs and chat text (Ollama, LM Studio, live llama-server)")
+                    help="memory image or process dump: also find token arrays and chat text")
     ap.add_argument("--anchor-token", type=int, action="append", metavar="ID",
-                    help="chat-template token id that anchors a token run (repeatable; "
-                         "default: 151644 Qwen <|im_start|>, 128006 Llama-3 <|start_header_id|>)")
+                    help="chat-template token that starts a token array (repeatable; "
+                         "default: Qwen <|im_start|>, Llama 3 <|begin_of_text|> and <|start_header_id|>)")
     ap.add_argument("--min-run", type=int, default=MIN_TOKEN_RUN,
-                    help=f"minimum token-run length to report (default {MIN_TOKEN_RUN})")
+                    help=f"shortest token array to report (default {MIN_TOKEN_RUN})")
     ap.add_argument("--vocab-size", type=int, default=VOCAB_MAX,
-                    help=f"the model's vocab size; larger ids end a token run "
-                         f"(default {VOCAB_MAX}; Qwen2.5/Qwen3 = 151936, Llama 3 = 128256)")
+                    help=f"the model's vocabulary size; a larger id ends a token array "
+                         f"(default {VOCAB_MAX}; Qwen3 151936, Llama 3 128256)")
     args = ap.parse_args()
 
-    # Safety note for broad live sweeps.
     if (args.path and Path(args.path).is_dir() and not args.no_db) or \
        (not args.path and not args.root and not args.no_db):
-        import sys
-        print("note: SQLite databases found will be read and hashed. On a real "
-              "machine use --no-db, or point at a test folder / VM image.", file=sys.stderr)
+        print("note: SQLite databases found will be read and hashed. On a real machine, "
+              "use --no-db.", file=sys.stderr)
 
     if args.auto or not args.path:
         items, scanned = acquire_auto(roots=args.root, skip_db=args.no_db)
         if args.out:
             collect_items(items, args.out)
         manifest = {
-            "tool": TOOL, "acquired_utc": _utc_now(),
+            "tool": TOOL, "acquired_utc": utc_now(),
             "mode": "auto-triage",
             "roots": args.root or ["<live machine>"],
             "scanned_locations": scanned,
             "item_count": len(items),
-            "counts_by_kind": _count_kinds(items),
+            "counts_by_kind": dict(Counter(it.kind for it in items)),
             "items": [asdict(it) for it in items],
         }
     else:

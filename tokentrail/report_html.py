@@ -1,8 +1,9 @@
-"""Examiner report as one self-contained HTML file, written for readers who do not know KV caches.
+"""Examiner report as one self-contained HTML file, for readers who do not know KV caches.
 
-build() collects the case into a dict; render() turns it into HTML. Conversations are merged
-across slots: a later save of the same chat contains the earlier turns, so a slot whose messages
-are a prefix of another's belongs to the same conversation.
+build() collects the case into a dict. render() turns it into HTML.
+
+Slots are merged into conversations. A later save of a chat holds its earlier turns. So a slot
+whose messages start another slot's messages belongs to the same conversation.
 """
 
 import base64
@@ -29,6 +30,8 @@ LIMITS = [
     "earlier replies.",
     "Memory images: if the engine ran on a graphics card (GPU offload), its working memory was in GPU "
     "memory, which a normal RAM capture does not contain.",
+    "Memory images: the words rebuilt from working memory are put in the order they sit in RAM. If the "
+    "engine moved or reused parts of its memory during the chat, that order can be wrong.",
     "Rebuilding words from the model's working memory (method 2) has been validated on Qwen3 4B and 8B "
     "(Q4_K_M) with llama.cpp b11793/b11889 slot files and Ollama/LM Studio process dumps. On raw RAM images "
     "it is limited unless the process memory is rebuilt first (#65).",
@@ -98,7 +101,6 @@ def _where(it: dict) -> str:
     return it["source"]
 
 
-# --------------------------------------------------------------------------- merge
 def _key(t: dict) -> tuple:
     return t["role"], t["text"].strip()
 
@@ -114,13 +116,12 @@ def _is_prefix(a: list[dict], b: list[dict]) -> bool:
 
 
 def memory_conversations(memory: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Split the word lists memkv decoded from RAM (mem-tok-*) into conversations and the rest.
+    """Split the word lists memkv decoded from RAM into conversations and the rest.
 
-    A word list is a conversation when it has at least one system, user or assistant turn with text:
-    the chat template's role markers do not appear by chance in unrelated number arrays. Each
-    conversation becomes a record like a recovered slot (merged with the others into conversations);
-    a leading fragment that is only template markers (e.g. "<|im_end|>") is dropped. The rest is
-    returned as is, to be shown as found.
+    A word list is a conversation if it has a system, user or assistant turn with text. Role markers
+    do not appear by chance in unrelated arrays. A conversation becomes a record like a recovered
+    slot, and is merged with the others. A leading fragment of template markers only is dropped.
+    The rest is returned as found.
     """
     convs, other = [], []
     for res in memory:
@@ -163,7 +164,6 @@ def merge(recovered: list[dict]) -> list[dict]:
     return convs
 
 
-# --------------------------------------------------------------------------- build
 # what a time found in memory is, by the pattern that found it (tokentrail/memtimes.py)
 MEMORY_TIME_NAMES = {
     '"created" (API reply)': 'Reply time ("created")',
@@ -176,8 +176,11 @@ MEMORY_TIME_NAMES = {
 
 
 def _memory_time_rows(near: dict) -> list[tuple]:
-    """One timeline row per time found in memory (the same time at the same spot of the same dump is one
-    reply, however many chats it is near), naming the nearest chat and how many others it is near."""
+    """Return one timeline row per time found in memory, naming the nearest chat.
+
+    The same time at the same spot of one dump is one reply, however many chats it is near. The row
+    says how many other chats it is near.
+    """
     rows = []
     for (dump, off, t), (x, chats) in near.items():
         chats.sort()
@@ -248,7 +251,6 @@ def build(case: Case, search: dict | None = None) -> dict:
             "memory": memory, "memory_conversations": mem_convs, "memory_other": mem_other}
 
 
-# --------------------------------------------------------------------------- render
 def _text(s: str) -> str:
     """Escape text and turn recovery markers into readable highlighted words."""
     out, last = [], 0
@@ -427,11 +429,15 @@ def _shape_table(sh: dict) -> str:
 
 
 def _memory_model_check(res: dict) -> str:
-    """A memory image's model check. RAM holds no session header (shape, token list), so the slot check
-    cannot run: every candidate model was run on the image and the one that rebuilt the most kept. What
-    that choice rests on: E2 conversations (layer-0 V rows recomputed by the model and found in RAM;
-    a median gap at the cache's noise floor means the exact file), or only E1 word lists, which the
-    model's vocabulary decodes (the same family of models, not the exact file)."""
+    """A memory image's model check.
+
+    RAM has no session header, so the slot check cannot run. Instead every candidate model was run
+    on the image, and the one that rebuilt the most was kept. The choice rests on either:
+    - E2 conversations: layer-0 V rows the model computes, found in RAM. A median gap at the cache's
+      noise floor means the exact file.
+    - E1 word lists only: the model's vocabulary decodes them. That shows the model family, not the
+      exact file.
+    """
     e = html.escape
     head = f"{e(res['ingest'])} (memory image <code>{e(os.path.basename(res['input']))}</code>)"
     if res.get("status") != "ok":
@@ -829,8 +835,8 @@ images come from word lists in RAM (E1); the copies of one chat are combined the
 {"<h2 id='memory'>Recovered from memory images</h2><p class='muted'>A running AI keeps the conversation in RAM without a "
  "session-file header: its working memory (layer-0 V rows of the KV cache) and its word list (token IDs). These were "
  "found by scanning the whole memory image against a table computed from the model file (tokentrail/memkv.py). "
- "This is best-effort: with GPU offload the working memory is not in RAM, and only the non-transposed layout "
- "(flash attention on) is read.</p>" + "".join(_memory(m, conv_of) for m in rep["memory"]) if rep["memory"] else ""}
+ "Nothing is found if the engine ran on the graphics card (GPU offload): its working memory was not in "
+ "RAM.</p>" + "".join(_memory(m, conv_of) for m in rep["memory"]) if rep["memory"] else ""}
 
 <h2 id="sessions">Recovered sessions</h2>
 {sess_html}

@@ -1,13 +1,14 @@
-"""Compare TokenTrail with strings, Volatility and LangurTrace on the team's captured evidence.
+"""Compare TokenTrail with strings, Volatility and LangurTrace on the captured evidence.
 
-Every tool is scored on the same targets from the ground truth: the 20 planted canaries, and each
-user and assistant message, whole. A tool's output counts a target when it contains it verbatim
-(whitespace collapsed; the last reply may lack its last word, which llama.cpp never caches).
-Tools that name roles are also scored on whether the message sits in a turn with the right role.
+Each tool is scored on the same targets: the 20 planted canaries and every user and assistant
+message. A target counts when the tool's output holds it word for word (whitespace collapsed).
+The last reply may lack its last word: llama.cpp never caches it. Tools that name roles are also
+scored on the role.
 
-strings is given each target's exact text and searches the evidence bytes for it as one string,
-in UTF-8, JSON-escaped UTF-8 or UTF-16LE: what strings + a search finds when the analyst already
-knows the text. Run from the repo root with the poc/.venv Python, at most 8 processes:
+strings gets each target's exact text and looks for it in the evidence bytes (UTF-8, JSON-escaped
+or UTF-16LE). That is the best case: the analyst already knows the text.
+
+Run from the repo root with the poc/.venv Python (at most 8 processes):
 
     python -m experiments.comparison.run <evidence dir> <work dir> <tool> [<evidence>...]
 """
@@ -41,8 +42,8 @@ def norm(s: str) -> str:
 def chats(capture: str) -> list[dict]:
     """Return the scripted chats of one capture.
 
-    Each has its canaries, and its user and assistant messages as the model saw them (an earlier
-    reply without its <think> block).
+    Each chat has its canaries, and its user and assistant messages as the model saw them. An
+    earlier reply is seen without its <think> block.
     """
     out = []
     for p in sorted(glob.glob(os.path.join(capture, "ground_truth", "*.json"))):
@@ -80,7 +81,6 @@ def tally(found: list[bool], tg: list[tuple[str, str, str]], roles: list[bool] |
     return row
 
 
-# --------------------------------------------------------------------------- strings
 def _needles(text: str) -> set[bytes]:
     """Return the forms a known text takes in bytes: UTF-8, JSON-escaped (two ways), UTF-16LE."""
     js, js_utf8 = json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]
@@ -106,7 +106,6 @@ def strings_found(paths: list[str], tg: list[tuple[str, str, str]]) -> list[bool
     return found
 
 
-# --------------------------------------------------------------------------- transcripts
 def transcript_found(
     turns: list[dict], tg: list[tuple[str, str, str]]
 ) -> tuple[list[bool], list[bool]]:
@@ -136,11 +135,11 @@ def write(rows: list[dict]) -> None:
 
 
 def evidence(ev: str) -> list[tuple[str, str, list[str], list[str]]]:
-    """(evidence name, capture, files strings reads, capture records) for every scored item.
+    """Return (name, capture, files strings reads, capture records) for each scored item.
 
-    The disk image holds the slots of both llama.cpp captures, and the app files hold LM Studio's
-    log of both LM Studio captures. Their user prompts are the same in both, so each is scored
-    once, against both captures' targets with duplicates removed.
+    The disk image holds the slots of both llama.cpp captures. The app files hold LM Studio's log of
+    both LM Studio captures. Each pair has the same prompts. So each item is scored once, against
+    the targets of both captures, without duplicates.
     """
     runs, cap = os.path.join(REPO, "poc", "runs"), os.path.join(ev, "capture_records")
     slots = ["q8b_think_off_fa_on", "q8b_think_on_fa_on"]

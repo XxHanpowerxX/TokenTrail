@@ -1,11 +1,7 @@
-"""Read only what each method needs from a slot file, by seeking past the rest.
+"""Read only what E1 and E2 need from a slot file, and seek past the rest.
 
-E1 needs the header and tokens[] (the first few KB). E2 needs the cell positions and layer 0's
-K and V rows (a few percent of the file); every other layer is skipped by its recorded size and
-never read. Layout of a llama-server slot file (ggsq v4) in poc/src/parse_state.py.
-
-Both readers keep what is complete in a cut-off file (a damaged or partly carved slot) and say so:
-E1 the token words that are there, E2 the cells whose layer-0 V row is complete.
+E1 needs the header and tokens[]. E2 needs the cell positions and layer-0 K and V. A cut-off file
+keeps what is complete, and says so.
 """
 
 import struct
@@ -63,11 +59,8 @@ def read_tokens(path: str | Path) -> dict:
 
 
 def read_layer0(path: str | Path) -> dict:
-    """E2 input: cell positions and layer-0 K and V rows, skipping tokens[] and every other layer.
-
-    Returns a parsed-state dict for recovery.slots.invert_state (V in streams[0]["V"][0], K in
-    streams[0]["K"][0] or absent), plus read_bytes, file_size, cells_total, cells_read and truncated.
-    """
+    """E2 input: a parsed state for recovery.slots.invert_state (layer-0 V and K, if present), plus
+    read_bytes, file_size, cells_total, cells_read and truncated."""
     import numpy as np
 
     import recovery  # noqa: F401  (puts poc/src on sys.path)
