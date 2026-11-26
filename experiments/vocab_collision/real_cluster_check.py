@@ -45,7 +45,7 @@ def tokenize(base, text):
 
 
 def text_reachable(base, m, tokens):
-    """Return (tokens emitted for some text, count that their own text tokenizes to alone)."""
+    """Return (tokens some text produces, how many tokens are the only token of their own text)."""
     seen, alone = set(), 0
     for t in tokens:
         if m.token_type[t] != TT_NORMAL:

@@ -1,14 +1,14 @@
 """Case folder and its hash-chained action log.
 
-Cases live in case/<name>/ next to tokentrail.exe, or in the repository (git-ignored). An ingest
-without a case name opens the next caseNN there; a case is named (case01) or given as a folder path.
+Cases live in case/<name>/, next to tokentrail.exe or in the repository (git-ignored). A case is
+a name (case01) or a folder path. An ingest with no case name opens the next caseNN.
 
 <case>/
-  case.json                 case id, examiner first/last name, created time
-  actions.jsonl             one JSON line per action; each line carries the SHA-256 of the line before
-  ingest/<NN>/manifest.json chain-of-custody manifest of one ingest (acquire.py format, ids prefixed)
-  ingest/<NN>/carved/       slot regions carved out of an image
-  recovered/<item>.json     transcript and provenance of one recovered slot (.txt: readable form)
+  case.json                 case id, examiner name, created time
+  actions.jsonl             one JSON line per action, each with the SHA-256 of the line before
+  ingest/<NN>/manifest.json chain-of-custody manifest of one ingest
+  ingest/<NN>/carved/       slots carved out of an image
+  recovered/<item>.json     transcript and provenance of one recovered slot (.txt: plain text)
   <case id>.html            examiner report
 """
 
@@ -68,7 +68,6 @@ class Case:
         if not (self.root / "case.json").exists():
             raise SystemExit(f"no case at {self.root}: run `tokentrail ingest` first")
 
-    # ------------------------------------------------------------------ action log
     def log(self, action: str, details: dict) -> dict:
         """Append one action, chained to the previous line by its SHA-256."""
         entry = {
@@ -107,7 +106,6 @@ class Case:
             prev = hashlib.sha256(line).hexdigest()
         return True, None
 
-    # ------------------------------------------------------------------ manifests
     def new_ingest_dir(self) -> tuple[str, Path]:
         """Return the next ingest label (I01, I02, ...) and its folder."""
         base = self.root / "ingest"
@@ -161,10 +159,10 @@ def summary(case: Case) -> dict:
 
 
 def delete(case: Case) -> dict:
-    """Delete a case folder (the tool's own outputs; evidence is never inside it).
+    """Delete a case folder. It holds only the tool's outputs, never evidence.
 
-    A record of what was deleted (case, examiner, evidence hashes, the last action log entry's hash,
-    who and when) is appended to deleted_cases.jsonl next to the case folders first.
+    First a record goes to deleted_cases.jsonl, next to the case folders. It names the case,
+    examiner, evidence hashes, the last log line's hash, who and when.
     """
     case.require()
     info = summary(case)

@@ -1,13 +1,6 @@
-"""Unit tests for tokentrail/term_search.py.
+"""Tests for tokentrail.term_search: token positions and byte offsets of hits.
 
-Verifies:
-1. Exact token position (pos) mapping for terms in decoded transcripts.
-2. Source file and container byte offset calculation for transcript hits.
-3. Search across carved data (carved slots, carved token arrays, carved text).
-4. Memory image session search (memkv results).
-5. Fallback behavior when model is absent (proportional token mapping).
-6. Case sensitivity and multi-term queries.
-7. CLI interface and structured JSON output.
+Covers transcripts, carved data and memory results, with and without a model, and the CLI.
 """
 
 from __future__ import annotations
@@ -21,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-# Ensure repo root is on sys.path when running script directly
+# the repository root, when run as a script
 _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
@@ -209,6 +202,22 @@ class TestTranscriptSearch(unittest.TestCase):
         self.assertGreaterEqual(h.token_pos, 10)
         self.assertLessEqual(h.token_pos, 20)
         self.assertEqual(h.role, "user")
+
+    def test_search_memory_result_names_the_image(self):
+        turns = [{"role": "user", "text": "the secret plan", "start": 0, "end": 3}]
+        write_json(
+            self.case.root / "memory" / "I02.json",
+            {
+                "ingest": "I02",
+                "input": "E:/ram.raw",
+                "status": "ok",
+                "e2_sessions": [{"id": "mem-kv-00000", "offset": 64, "turns": turns}],
+            },
+        )
+        hits = search_decoded_transcripts(self.case, ["secret"], model=None)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].item, "I02-mem-kv-00000")
+        self.assertEqual(hits[0].source_file, "E:/ram.raw")
 
 
 class TestCarvedDataSearch(unittest.TestCase):

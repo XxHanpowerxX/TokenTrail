@@ -1,28 +1,16 @@
-"""RAM / process-dump scanner for header-less layer-0 V rows (E2) and token-ID arrays (E1).
+"""Memory image scan: header-less layer-0 V rows (E2) and token-ID arrays (E1).
 
-In live RAM, llama.cpp keeps a KV cache buffer per layer with no ``ggsq`` file header, and
-keeps token history as bare int32/int64 arrays. This standalone module performs best-effort
-forensic recovery from raw memory dumps without modifying any existing TokenTrail scripts:
+In RAM, llama.cpp keeps the KV cache with no ggsq header and the token history as bare int32/int64
+arrays. V rows that match the model's table are grouped into conversations and recovered with E2;
+token arrays are looked up in the vocabulary (E1). Chat text and headered slots are reported too.
 
-1. Scans mapped memory bytes for contiguous blocks of layer-0 V rows (non-transposed F16 and
-   Hadamard-rotated Q8_0) matching a candidate GGUF model's vocabulary V table.
-2. Groups grid-aligned nearby V blocks into sessions (tracking missing-cell gaps and duplicate
-   copies in RAM) and recovers tokens with E2 (``recovery.verdicts``).
-3. Scans mapped memory bytes directly for header-less token-ID arrays (E1) using both generic
-   chat-template anchors and the candidate GGUF's own anchor token IDs, and looks them up in the
-   GGUF's vocabulary.
-4. Also reports chat-template / chat-JSON text fragments and any headered ``ggsq``/``ggsn`` slots,
-   summarising clearly what was and was not found.
-
-Usage:
-    python3 -m tokentrail.memkv [--dump PATH] [--model MODEL.gguf|DIR] [--out DIR] [--json FILE]
+Usage: python -m tokentrail.memkv --dump PATH --model MODEL.gguf|DIR [--out DIR] [--json FILE]
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
-import datetime as _dt
 import hashlib
 import json
 import mmap
@@ -35,6 +23,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from tokentrail.case import utc_now
 
 CHUNK_BYTES = 4 * 1024 * 1024
 DEFAULT_MIN_KV_CELLS = 4
@@ -61,7 +51,7 @@ class KVBlock:
 
 @dataclass
 class KVSession:
-    """One or more grid-aligned layer-0 V blocks grouped into a memory session."""
+    """Nearby layer-0 V blocks on one row grid, taken as one conversation."""
 
     start: int
     end: int
@@ -75,10 +65,6 @@ class KVSession:
     copies: list[dict] = field(default_factory=list)
     sha256: str = ""
     median_rel_err: float = 0.0
-
-
-def _utc_now() -> str:
-    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _decode_f16(raw: bytes | memoryview, n_rows: int, kv_dim: int) -> np.ndarray:
@@ -98,7 +84,10 @@ def _decode_q8_0(raw: bytes | memoryview, n_rows: int, kv_dim: int) -> np.ndarra
 def _f16_candidates(
     chunk: memoryview, phase: int, kv_dim: int, n2_min: float, n2_max: float
 ) -> list[int]:
-    """Return byte offsets inside `chunk` (at `phase` parity) passing finite/nonzero/norm bounds."""
+    """Return byte offsets in `chunk` (at `phase` parity) that may start an F16 V row.
+
+    At each one, the kv_dim values are finite, mostly nonzero, and within the table's norm range.
+    """
     n_u16 = (len(chunk) - phase) // 2
     if n_u16 < kv_dim:
         return []
@@ -128,41 +117,6 @@ def _f16_candidates(
     return [phase + int(i) * 2 for i in idx]
 
 
-def _q8_0_candidates(chunk: memoryview, phase: int, kv_dim: int, d_max: float) -> list[int]:
-    """Return byte offsets inside `chunk` passing Q8_0 block-scale and max-quantized invariants."""
-    nb = kv_dim // 32
-    n_u16 = (len(chunk) - phase) // 2
-    m_cands = n_u16 - 17 * nb + 1
-    if m_cands <= 0:
-        return []
-    sub = chunk[phase : phase + n_u16 * 2]
-    u = np.frombuffer(sub, dtype=np.uint16)
-    fin_pos = ((u & 0x7C00) != 0x7C00) & ((u & 0x8000) == 0)
-    d_safe = np.where(fin_pos, u, 0).view(np.float16).astype(np.float32)
-    d_ok = fin_pos & (d_safe <= d_max)
-    d_nz = fin_pos & (d_safe > 0)
-
-    valid = d_ok[:m_cands].copy()
-    any_nz = d_nz[:m_cands].copy()
-    for b in range(1, nb):
-        sl = slice(17 * b, 17 * b + m_cands)
-        valid &= d_ok[sl]
-        any_nz |= d_nz[sl]
-    cands = np.flatnonzero(valid & any_nz)
-    if not len(cands):
-        return []
-
-    raw_u8 = np.frombuffer(sub, dtype=np.uint8)
-    offsets = cands[:, None] * 2 + np.arange(nb, dtype=np.int64)[None, :] * 34
-    d_vals = d_safe[cands[:, None] + np.arange(nb, dtype=np.int64)[None, :] * 17]
-    qs_idx = offsets[:, :, None] + (2 + np.arange(32, dtype=np.int64))[None, None, :]
-    qs = raw_u8[qs_idx].view(np.int8)
-    max_q = np.abs(qs.astype(np.int16)).max(axis=2)
-    ok_rows = np.all((d_vals == 0) | (max_q >= 125), axis=1)
-    return [phase + int(c) * 2 for c in cands[ok_rows]]
-
-
-# ---------------------------------------------------------------------------------------------
 # Lookup prefilter. Real memory holds hundreds of MB of other 16-bit tensors (every layer's KV
 # cache, weights, scratch buffers) in which almost every byte offset passes the cheap shape checks
 # above. Comparing each of those with the whole table is what made a full RAM image take days.
@@ -170,7 +124,6 @@ def _q8_0_candidates(chunk: memoryview, phase: int, kv_dim: int, d_max: float) -
 # binned on a grid wider than that tolerance, give a key the table also has. The table is indexed
 # once (rows near a bin edge under both bins), and every offset of a chunk is keyed and looked up in
 # one vectorised pass; only the few offsets whose key is in the table go on to the full comparison.
-# ---------------------------------------------------------------------------------------------
 @dataclass
 class PrefixIndex:
     """Sorted lookup keys of a table's rows, and the grid step used to bin them."""
@@ -225,11 +178,11 @@ def _q8_codes(rows: np.ndarray, dims: int) -> np.ndarray:
 
 
 def prefix_index(table, match_tol: float, q8: bool = False) -> PrefixIndex:
-    """Index `table`'s rows by the bins of their first KEY_DIMS values (cached on the table).
+    """Index the table's rows by the bins of their first KEY_DIMS values. Cached on the table.
 
-    F16: the values themselves, binned on a grid 3x the per-row tolerance match_tol * |row|.
-    Q8_0 (`q8`): the first block's 8-bit codes, which the engine reproduces to within a rounding
-    step; values are too coarse a key there (the Q8_0 tolerance is wide), codes are not.
+    F16: the values themselves, on a grid 3x the row's tolerance (match_tol * |row|).
+    Q8_0: the first block's 8-bit codes. The engine reproduces them within one rounding step. The
+    values are too coarse a key here, as the Q8_0 tolerance is wide.
     """
     cached = getattr(table, "_memkv_prefix", None)
     if cached is not None and cached[0] == (match_tol, q8):
@@ -319,8 +272,11 @@ def _f16_candidates_indexed(
 def _q8_0_candidates_indexed(
     chunk: memoryview, phase: int, kv_dim: int, d_max: float, idx: PrefixIndex
 ) -> list[int]:
-    """`_q8_0_candidates`, with the table lookup on the first dequantised values done before the
-    per-block max|q| check (which builds a large index array per candidate)."""
+    """Return byte offsets in `chunk` that pass the table lookup and Q8_0's block checks.
+
+    The block checks: scale in range, and each block's max |q| near 127. The lookup runs first,
+    because the max |q| check is costly.
+    """
     nb = kv_dim // 32
     n_u16 = (len(chunk) - phase) // 2
     m_cands = n_u16 - 17 * nb + 1
@@ -569,7 +525,7 @@ def _ctx_sizes_in_dump(mm) -> list[int]:
 
 
 def _detect_ctx_size(dump_path: Path) -> int | None:
-    """Attempt to detect n_ctx from an adjacent manifest.json or runner command line."""
+    """n_ctx from a manifest.json next to the dump (its ctx, or the runner's command line)."""
     for cand_dir in (dump_path.parent, dump_path.parent.parent):
         man_path = cand_dir / "manifest.json"
         if man_path.exists():
@@ -593,10 +549,7 @@ def _read_transposed_f16(
     kv_dim: int,
     stride_bytes: int,
 ) -> np.ndarray:
-    """Extract `k_cols` consecutive columns starting at `start_off`.
-
-    Returns float32 array of shape (k_cols, kv_dim).
-    """
+    """Read k_cols consecutive cells of a transposed F16 V as a (k_cols, kv_dim) float32 array."""
     rows = [
         np.frombuffer(
             mm[start_off + d * stride_bytes : start_off + d * stride_bytes + k_cols * 2],
@@ -677,7 +630,6 @@ def _scan_transposed_f16(
                 if err > match_tol:
                     continue
 
-                # Expand backward
                 back_cols: list[np.ndarray] = []
                 back_errs: list[np.ndarray] = []
                 cur = hit_off - 2
@@ -706,7 +658,6 @@ def _scan_transposed_f16(
                         cur = batch_start - 2
                 s_off = cur
 
-                # Expand forward
                 fwd_cols: list[np.ndarray] = []
                 fwd_errs: list[np.ndarray] = []
                 cur = hit_off
@@ -763,10 +714,10 @@ def _scan_transposed_f16(
 
 
 def _scan_saved_transposed_f16(mm, table, kv_dim: int, min_cells: int) -> list[KVBlock]:
-    """Find saved sequence states with transposed F16 V, e.g. LM Studio's per-chat caches.
+    """Find saved states with transposed F16 V, such as LM Studio's per-chat caches.
 
-    llama.cpp writes each V layer as a header (v_type 1 = F16, element size 2, kv_dim) and then
-    kv_dim rows of cell_count values, so cell_count (the stride) is the distance to the next header.
+    Each V layer is a header (type 1 = F16, element size 2, kv_dim), then kv_dim rows of cell_count
+    values. So the distance to the next header gives cell_count, the stride.
     """
     head = struct.pack("<iII", 1, 2, kv_dim)
     hits, i = [], mm.find(head)
@@ -791,15 +742,6 @@ def _scan_saved_transposed_f16(mm, table, kv_dim: int, min_cells: int) -> list[K
     return blocks
 
 
-def q8_rot_for_model(m) -> int:
-    """Return llama.cpp's Hadamard rotation width for Q8_0 V cache given `m.head_dim`."""
-    if m.head_dim >= 64:
-        return 64
-    if m.head_dim > 0 and (m.head_dim & (m.head_dim - 1)) == 0:
-        return m.head_dim
-    return 0
-
-
 def scan_kv_blocks(
     dump_path: str | Path,
     m,
@@ -809,17 +751,13 @@ def scan_kv_blocks(
     progress=None,
     ctx_sizes: list[int] | None = None,
 ) -> tuple[list[KVBlock], list[str]]:
-    """Scan a RAM / process dump for contiguous layer-0 V-row blocks matching `m`.
-
-    `progress(stage, done_bytes, total_bytes)`, if given, reports each layout's scan.
-
-    Checks non-transposed F16 (`n_rot_v=0`), Hadamard-rotated Q8_0, and transposed F16
-    (`--flash-attn off`). Returns `(blocks, checked_layouts)`.
-    """
+    """Return (blocks of layer-0 V rows matching m, layouts checked): F16, rotated Q8_0 and
+    transposed F16 (--flash-attn off). progress(stage, done, total) reports each pass."""
     kv_dim = m.n_head_kv * m.head_dim
     layouts: list[tuple[str, int]] = [("F16", 0)]
-    if kv_dim % 32 == 0:
-        layouts.append(("Q8_0", q8_rot_for_model(m)))
+    if kv_dim % 32 == 0:  # llama.cpp's Hadamard rotation width for a Q8_0 V cache
+        hd = m.head_dim
+        layouts.append(("Q8_0", 64 if hd >= 64 else hd if hd > 0 and hd & (hd - 1) == 0 else 0))
 
     checked = [f"{vt}(rot={nr})" for vt, nr in layouts]
     p = Path(dump_path)
@@ -831,7 +769,6 @@ def scan_kv_blocks(
     with open(p, "rb") as f:
         mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         try:
-            # 1. Non-transposed layouts (F16 and rotated Q8_0)
             for vt, nr in layouts:
                 table = tables.for_cache(vt, nr)
                 cb = None
@@ -840,7 +777,6 @@ def scan_kv_blocks(
                         progress(f"working memory ({_vt})", done, total)
                 blocks.extend(_scan_layout(mm, size, table, vt, nr, kv_dim, min_cells, cb))
 
-            # 2. Transposed F16 layout (--flash-attn off)
             detected_ctx = _detect_ctx_size(p)
             cands_ctx = list(ctx_sizes or [])
             for c in [detected_ctx, *_ctx_sizes_in_dump(mm)]:
@@ -876,7 +812,7 @@ def group_kv_sessions(
     *,
     max_gap_cells: int = DEFAULT_MAX_GAP_CELLS,
 ) -> list[KVSession]:
-    """Group grid-aligned nearby V-row blocks into sessions and deduplicate identical copies."""
+    """Group nearby blocks on one row grid into sessions; identical sessions become copies."""
     if not blocks:
         return []
 
@@ -954,7 +890,7 @@ def group_kv_sessions(
 
 
 def session_transcript_ids(m, r, sess: KVSession) -> tuple[object, list[int]]:
-    """Build marked `(Model, ids)` from verdicts `r`, inserting markers at missing-cell gaps."""
+    """transcript_ids(m, r), with a marker at each gap of missing cells."""
     import recovery  # noqa: F401
     from recovery.render import transcript_ids
     from tt_common import TT_USER_DEFINED
@@ -981,7 +917,7 @@ def session_transcript_ids(m, r, sess: KVSession) -> tuple[object, list[int]]:
 
 
 def recover_kv_session(m, tables, sess: KVSession) -> dict:
-    """Run E2 recovery on one grouped RAM layer-0 V session."""
+    """E2 on one session found in RAM."""
     import recovery  # noqa: F401
     from e1_transcript import render, transcript
     from recovery.render import report
@@ -1021,7 +957,7 @@ def scan_model_token_runs(
     *,
     min_run: int = DEFAULT_MIN_TOKEN_RUN,
 ) -> list[dict]:
-    """Scan `dump_path` for token-ID arrays using generic AND `m`'s own chat-template anchor IDs."""
+    """Find token-ID arrays by the generic anchors and m's own chat-template tokens."""
     from tokentrail import acquire
 
     p = Path(dump_path)
@@ -1119,7 +1055,7 @@ def scan_model_token_runs(
 
 
 def recover_token_run(m, ids: list[int], width: int = 4, stride: int = 1) -> dict:
-    """Recover a header-less RAM token-ID array with E1 using `m`'s vocabulary."""
+    """E1 on a token array found in RAM; ids outside the vocabulary cut it to its longest valid run."""
     import recovery  # noqa: F401
     from e1_transcript import render, transcript
 
@@ -1159,7 +1095,7 @@ def recover_token_run(m, ids: list[int], width: int = 4, stride: int = 1) -> dic
 
 
 def _collect_dump_files(source: Path) -> list[Path]:
-    """Return memory dump file(s) from a file or directory path."""
+    """The dump file, or every file in a folder except models and SQLite DBs."""
     if source.is_file():
         return [source]
     if source.is_dir():
@@ -1191,17 +1127,10 @@ def analyze_memory(
     progress=None,
     ctx_sizes: list[int] | None = None,
 ) -> dict[str, Any]:
-    """Run best-effort RAM recovery on one memory dump file against one GGUF model.
+    """Scan one memory dump with one model, and say what was and was not found.
 
-    `dump_sha256`: the dump's SHA-256 if the caller already has it (saves reading it again).
-    `progress(stage, done, total)`: called as the scan moves through the dump.
-
-    Scans for:
-      - Layer-0 V-row blocks -> grouped into sessions -> recovered with E2
-      - Token-ID arrays -> recovered with E1
-      - Chat text fragments & headered slots (ggsq/ggsn)
-
-    Returns a structured dict reporting both what WAS found and what WAS NOT found.
+    It finds E2 sessions, E1 token arrays, chat text and headered slots. Pass dump_sha256 if known.
+    progress(stage, done, total) reports as it goes.
     """
     import recovery  # noqa: F401
     from recovery.engine_table import load as load_tables
@@ -1226,7 +1155,6 @@ def analyze_memory(
     m = Model(str(mp))
     m_sha = sha256_file(str(mp))
 
-    # 1. Layer-0 V scan + session grouping + E2 recovery
     e2_sessions: list[dict] = []
     layouts_checked: list[str] = []
     e2_error: str | None = None
@@ -1247,7 +1175,6 @@ def analyze_memory(
     except Exception as exc:
         e2_error = f"{type(exc).__name__}: {exc}"
 
-    # 2. Direct token-ID arrays + E1 recovery
     e1_sessions: list[dict] = []
     say("word lists (token arrays)", 0, dump_size)
     runs = scan_model_token_runs(dp, m, min_run=min_token_run)
@@ -1266,7 +1193,6 @@ def analyze_memory(
         }
         e1_sessions.append(entry)
 
-    # 3. Chat text fragments & headered slots (for completeness reporting)
     chat_texts: list[dict] = []
     headered_slots: list[dict] = []
     if dump_size > 0:
@@ -1282,7 +1208,6 @@ def analyze_memory(
             finally:
                 mm.close()
 
-    # 4. Cross-check whether E1 and E2 recovered matching conversations in RAM
     cross_check: list[dict] = []
     for e2s in e2_sessions:
         e2_turns = [(t.get("role"), t.get("text", "").strip()) for t in e2s["turns"]]
@@ -1300,7 +1225,6 @@ def analyze_memory(
                     "match": "exact_turns" if e1_turns == e2_turns else "overlapping_turns",
                 })
 
-    # 5. Best-effort report: what WAS and WAS NOT found
     e1_ok = [s for s in e1_sessions if s["status"] == "ok"]
     e2_cells = sum(s["cells_read"] for s in e2_sessions)
     e2_blocks = sum(len(s["blocks"]) for s in e2_sessions)
@@ -1317,24 +1241,21 @@ def analyze_memory(
 
     not_found: list[str] = []
     if e2_error:
-        not_found.append(f"Layer-0 V-row table scan (E2) could not run: {e2_error}")
+        not_found.append(f"E2 could not run: {e2_error}")
     elif found["kv_v_sessions"] == 0:
-        checked_desc = ", ".join(layouts_checked) or "none"
         not_found.append(
-            f"No header-less layer-0 V-row blocks matching {mp.name} ({checked_desc}). "
-            "Possible causes: GPU offload (VRAM) or cleared/overwritten cache."
+            f"No working memory of {mp.name} (layer-0 V rows). The engine may have run on the "
+            "graphics card, or its memory was cleared."
         )
     if found["token_runs"] == 0:
-        not_found.append(
-            "No direct token-ID arrays (int32/int64) recovered via E1."
-        )
+        not_found.append("No word lists (token-ID arrays).")
     if found["chat_text_fragments"] == 0:
-        not_found.append("No UTF-8/UTF-16LE chat-template or chat-JSON text fragments found.")
+        not_found.append("No chat text (UTF-8 or UTF-16).")
     if found["headered_slots"] == 0:
-        not_found.append("No headered llama.cpp slot/session artifacts (ggsq/ggsn) found.")
+        not_found.append("No saved session files with a header (ggsq/ggsn).")
 
     return {
-        "scanned_utc": _utc_now(),
+        "scanned_utc": utc_now(),
         "dump": {"path": str(dp), "size": dump_size, "sha256": dump_sha},
         "model": {"path": str(mp), "sha256": m_sha, "fingerprint": m.fingerprint()},
         "layouts_checked": layouts_checked,
@@ -1364,7 +1285,7 @@ def analyze_memory_path(
     min_token_run: int = DEFAULT_MIN_TOKEN_RUN,
     progress=None,
 ) -> list[dict[str, Any]]:
-    """Run `analyze_memory` on a dump file/folder against a GGUF file or folder of GGUFs."""
+    """analyze_memory for every dump (file or folder) and every model (file or folder)."""
     from recovery.fingerprint import model_files
 
     src = Path(source)
@@ -1430,7 +1351,7 @@ def console_progress(write=None, every: float = 0.05):
 
 
 def format_report(results: list[dict[str, Any]]) -> str:
-    """Format a human-readable summary showing what was and was not found across dumps."""
+    """Return the results as text."""
     lines: list[str] = []
     for res in results:
         dp, f = res["dump"], res["found"]
@@ -1473,19 +1394,19 @@ def format_report(results: list[dict[str, Any]]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--dump", type=Path, required=True, help="Memory dump file or folder")
-    ap.add_argument("--model", type=Path, required=True,
-                    help="Candidate .gguf model file or directory")
-    ap.add_argument("--out", type=Path, default=None,
-                    help="Optional output directory for memory_recovery.json and .txt transcripts")
-    ap.add_argument("--cache", type=str, default=None,
-                    help="Optional .npz cache path for EngineTables")
-    ap.add_argument("--min-kv-cells", type=int, default=DEFAULT_MIN_KV_CELLS)
-    ap.add_argument("--max-gap-cells", type=int, default=DEFAULT_MAX_GAP_CELLS)
-    ap.add_argument("--min-token-run", type=int, default=DEFAULT_MIN_TOKEN_RUN)
-    ap.add_argument("--json", type=Path, default=None,
-                    help="Optional JSON file path for full machine-readable results")
+    ap = argparse.ArgumentParser(prog="python -m tokentrail.memkv", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dump", type=Path, required=True, help="memory dump file, or a folder of them")
+    ap.add_argument("--model", type=Path, required=True, help="GGUF model file, or a folder of them")
+    ap.add_argument("--out", type=Path, help="write memory_recovery.json and a .txt per conversation here")
+    ap.add_argument("--cache", help="V table file (default work/engine_tables/<sha256[:16]>.npz)")
+    ap.add_argument("--min-kv-cells", type=int, default=DEFAULT_MIN_KV_CELLS,
+                    help=f"fewest V rows in a block (default {DEFAULT_MIN_KV_CELLS})")
+    ap.add_argument("--max-gap-cells", type=int, default=DEFAULT_MAX_GAP_CELLS,
+                    help=f"most missing cells inside one conversation (default {DEFAULT_MAX_GAP_CELLS})")
+    ap.add_argument("--min-token-run", type=int, default=DEFAULT_MIN_TOKEN_RUN,
+                    help=f"shortest word list to report (default {DEFAULT_MIN_TOKEN_RUN})")
+    ap.add_argument("--json", type=Path, help="write the full results as JSON here")
     args = ap.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):

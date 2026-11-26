@@ -44,7 +44,7 @@ Copy the slot files to the shared drive; commit the manifest + ground truth.
 ```bash
 ./validate_slotfile.sh "$SERVER" ./models/<model>.gguf
 ```
-`>>> FORMAT VALIDATED <<<` plus a decoded transcript = the parser reads that
+"format validated" plus a decoded transcript = the parser reads that
 build correctly. If a future build changes the format again, this catches it.
 
 ## Extracting from existing artifacts

@@ -1,11 +1,5 @@
-"""Keyword search over a case: the recovered transcripts and, optionally, the raw evidence bytes.
-
-Transcripts: every message of every recovered session, E1's and E2's text separately, case-insensitive.
-Raw evidence: each acquired file (session file or image) is read in chunks, read-only,
-for the keyword as UTF-8 and UTF-16LE (ASCII letters case-insensitive), as strings(1) would find it.
-Run when a report is generated with keywords; the result is saved to <case>/search.json and shown in
-that report's Keyword hits section.
-"""
+"""Report keyword search: recovered transcripts (case-insensitive) and, optionally, the raw evidence
+bytes as UTF-8 and UTF-16LE. Saved to <case>/search.json for the report's Keyword hits."""
 
 import os
 from pathlib import Path
@@ -23,8 +17,7 @@ def _snippet(text: str, at: int, n: int) -> str:
 
 
 def search_transcripts(case: Case, keywords: list[str]) -> list[dict]:
-    """Find each keyword in every message of every recovered session (E1 and E2 separately), and of
-    every conversation memkv rebuilt from a memory image."""
+    """Find each keyword in every recovered message (E1 and E2 separately, slots and memory)."""
     sources = []  # (item, method, turns)
     for r in case.recovered():
         for method in ("e1", "e2"):

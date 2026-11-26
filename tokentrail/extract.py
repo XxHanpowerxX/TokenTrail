@@ -1,34 +1,13 @@
-"""
-TokenTrail - llama.cpp slot / session state extraction
-=======================================================
+"""Read the token history of llama.cpp state files, and find their KV blob. Standard library only.
 
-Extracts the TOKEN HISTORY (the verbatim-transcript source) and locates the
-KV-CACHE blob inside llama.cpp state files, i.e. the artifacts produced by:
+Session files are ggsn (--prompt-cache). Slot files are ggsq (llama-server slot save).
 
-  * llama_state_save_file       -> `--prompt-cache <file>` (whole-context session)
-  * llama_state_seq_save_file   -> llama-server `POST /slots/{id}?action=save`
+Classic layout, little-endian:
+  magic u32 | version u32 | n_tokens u32 | tokens i32[n] | KV blob | server appendices
+The appendices are optional: 'SCKP' checkpoints, 'SDFT' draft state.
 
-On-disk layout (little-endian), confirmed against the llama.cpp state writers.
-The HEADER + token block is the stable part this tool relies on. For slot (ggsq)
-files the KV section's STRUCTURE (cell metadata, per-layer row headers) is also
-walked to find exactly where the slot ends; the tensor contents are not decoded
-(that is Tier-C / inversion territory):
-
-    offset 0   : magic         uint32   'ggsn'=0x6767736E (session)
-                                         'ggsq'=0x67677371 (sequence/slot)
-    offset 4   : version       uint32   (varies by build - informational)
-    offset 8   : n_token_count uint32
-    offset 12  : tokens        int32 * n_token_count   (llama_token)
-    offset 12+4n: KV / state blob, then optional server appendices
-                  ('SCKP' context checkpoints, 'SDFT' draft state)
-
-IMPORTANT (forensics): the magic/version numbers above are the documented
-constants, but builds drift. Do NOT trust them blindly - run
-`differential_locate_tokens()` on two slot files that differ by one appended
-token to confirm the count-field offset and token stride for YOUR build.
-
-Parsing the token history needs only the standard library. Turning the ids into text is done
-by the tool's recover step (poc/src/e1_transcript.py, with the model's vocabulary).
+Builds drift. Check a new build with differential_locate_tokens(), on two slots that differ by
+one appended token.
 """
 
 from __future__ import annotations
@@ -44,11 +23,8 @@ from typing import Optional
 
 from tokentrail import tokens as token_block
 
-# --------------------------------------------------------------------------- #
-# Known llama.cpp constants. VERIFY against your build (see module docstring). #
-# --------------------------------------------------------------------------- #
-MAGIC_GGSN = 0x6767736E  # 'ggsn' - session file (llama_state_save_file)
-MAGIC_GGSQ = 0x67677371  # 'ggsq' - sequence/slot file (llama_state_seq_save_file)
+MAGIC_GGSN = 0x6767736E  # 'ggsn': session file (llama_state_save_file)
+MAGIC_GGSQ = 0x67677371  # 'ggsq': slot file (llama_state_seq_save_file)
 
 MAGIC_NAMES = {
     MAGIC_GGSN: "session (ggsn / --prompt-cache)",
@@ -59,13 +35,11 @@ HEADER_FMT = "<III"           # magic u32, version u32, n_token_count u32
 HEADER_SIZE = struct.calcsize(HEADER_FMT)   # 12
 TOKEN_SIZE = 4                # llama_token == int32_t
 
-# Sanity ceiling: no real context is larger than this many tokens. Guards
-# against reading a corrupt/huge n_token_count as if it were real.
 MAX_PLAUSIBLE_TOKENS = 4_000_000
 
 
 class SlotFormatError(Exception):
-    """Raised when a file does not look like a llama.cpp state file."""
+    """Not a llama.cpp state file."""
 
 
 @dataclass
@@ -88,14 +62,10 @@ class SlotExtraction:
 
     def summary(self) -> dict:
         d = asdict(self)
-        # token lists can be huge; keep the summary light
         d["tokens"] = f"<{len(self.tokens)} token ids>"
         return d
 
 
-# --------------------------------------------------------------------------- #
-# Integrity                                                                    #
-# --------------------------------------------------------------------------- #
 def sha256_file(path: str | Path, limit: int | None = None) -> str:
     """Return the SHA-256 of a file, or of its first `limit` bytes (the tool's one file hash)."""
     h, left = hashlib.sha256(), limit
@@ -110,26 +80,17 @@ def sha256_file(path: str | Path, limit: int | None = None) -> str:
     return h.hexdigest()
 
 
-# --------------------------------------------------------------------------- #
-# Header layout detection (handles classic AND the newer extended ggsq layout) #
-# --------------------------------------------------------------------------- #
-# Classic layout:   magic(4) version(4) n_token_count(4) tokens...
-# Extended ggsq (llama.cpp build ~b11xxx, "server: save draft state in slot
-# file") inserts three fields after the version, so the count moves from +8 to
-# +20 and the token array from +12 to +24. The server wraps the token list as
-# [-1, version, count, ids..., media_count, media...], and field@8 is the whole
-# wrapper's length in int32 words, so the KV blob starts at exactly 12 + 4*@8:
-#     magic(4) version(4) wrap_len(4) [-1](4) [1](4) n_token_count(4) tokens... media_count(4)
-# Auto-detect: in the extended layout the int32 at +12 is -1 (never a valid
-# token id), so a negative value there means the extended layout.
+# Extended ggsq (llama.cpp ~b11xxx): the server wraps the tokens as [-1, 1, count, ids..., media_count,
+# media...] and @8 is the wrapper's length in words, so the KV blob starts at 12 + 4*@8:
+#     magic(4) version(4) wrap_len(4) -1(4) 1(4) n_tokens(4) tokens... media_count(4)
+# A negative int32 at +12 (never a token id) means this layout.
 MIN_HEADER = 24   # bytes needed to inspect both layouts
 WRAPPER_HEADER = 12   # [-1, version, count] before the ids in the extended layout
 
 
 def _parse_header(buf, base: int, total: int, strict_magic: bool):
-    """Return (magic, version, n_tokens, tokens_offset, trailer, notes) for either
-    layout. `trailer` is the number of bytes between the end of the token array
-    and the KV blob (the media_count int32 in the extended layout, else 0)."""
+    """Return (magic, version, n_tokens, tokens_offset, trailer, notes); trailer is the bytes
+    between the tokens and the KV blob (media_count in the extended layout, else 0)."""
     if base + MIN_HEADER > total:
         raise SlotFormatError("source too small to inspect a state header")
     magic, version = struct.unpack_from("<Ii", buf, base)
@@ -140,11 +101,11 @@ def _parse_header(buf, base: int, total: int, strict_magic: bool):
             f"or ggsq 0x{MAGIC_GGSQ:08X}). Re-run with strict_magic=False to "
             f"parse anyway, then validate by decoding."
         )
-    notes: list[str] = [] if known else [f"unrecognised magic 0x{magic:08X}; best-effort parse"]
+    notes: list[str] = [] if known else [f"unrecognised magic 0x{magic:08X}; parsed anyway"]
 
     f8 = struct.unpack_from("<I", buf, base + 8)[0]
     f12 = struct.unpack_from("<i", buf, base + 12)[0]
-    if f12 < 0:                              # extended layout
+    if f12 < 0:  # extended layout
         n_tokens = struct.unpack_from("<I", buf, base + 20)[0]
         tokens_offset = base + 24
         notes.append(f"extended slot layout (v{version}): count@+20, tokens@+24")
@@ -153,22 +114,21 @@ def _parse_header(buf, base: int, total: int, strict_magic: bool):
                 f"wrapper length @+8 is {f8}, smaller than n_tokens+4={n_tokens + 4}; "
                 f"not a consistent extended slot header")
         trailer = (f8 - 3 - n_tokens) * TOKEN_SIZE   # media_count (+ any media data)
-    else:                                    # classic layout
+    else:
         n_tokens = f8
         tokens_offset = base + 12
         trailer = 0
 
     if n_tokens > MAX_PLAUSIBLE_TOKENS or tokens_offset + n_tokens * TOKEN_SIZE + trailer > total:
         raise SlotFormatError(
-            f"implausible n_tokens={n_tokens} for a {total}-byte source; the "
-            f"layout may have changed again - dump the header with "
-            f"`od -A d -t d4 <file> | head` and review."
+            f"implausible n_tokens={n_tokens} for a {total}-byte source; the layout may have "
+            f"changed (see the header with `od -A d -t d4 <file> | head`)"
         )
     return magic, version, n_tokens, tokens_offset, trailer, notes
 
 
 def _unpack_token_block(block: bytes, n_tokens: int, notes: list[str]) -> tuple[list[int], str]:
-    """Return (token ids, format) for a stored token block; plain lists pass through."""
+    """Return (token ids, format) of a stored token block."""
     words = list(struct.unpack(f"<{len(block) // TOKEN_SIZE}i", block))
     try:
         unpacked = token_block.unpack(words)
@@ -182,9 +142,6 @@ def _unpack_token_block(block: bytes, n_tokens: int, notes: list[str]) -> tuple[
     return unpacked["ids"], unpacked["format"]
 
 
-# --------------------------------------------------------------------------- #
-# Exact slot end: walk the KV section structure (llama_kv_cache::state_write)  #
-# --------------------------------------------------------------------------- #
 # Per stream: cell_count, then per cell pos(i32) n_seq_id(u32) [ext 12B] seq_ids,
 # then v_trans, n_layer, n_rot_k, n_rot_v and per-layer K (and V) row blocks,
 # each prefixed by type(i32) + row size(u64). The server may append context
@@ -212,8 +169,8 @@ def _u64(buf, o: int, limit: int) -> int:
 
 
 def _kv_cells_end(buf, o: int, limit: int, cell_count: int):
-    """Walk the cell metadata; try without, then with, the per-cell ext record.
-    Returns (offset after the cells, has_ext, pos_min, pos_max)."""
+    """Return (offset after the cells, has_ext, pos_min, pos_max); tries without, then with, the
+    per-cell ext record."""
     for ext in (0, CELL_EXT_SIZE):
         p, pos_min, pos_max = o, None, None
         try:
@@ -241,7 +198,7 @@ def _kv_rows_end(buf, o: int, limit: int, n_layer: int, cell_count: int) -> int:
 
 
 def _kv_cache_end(buf, off: int, limit: int) -> tuple[int, dict]:
-    """End offset of one llama_kv_cache state_write section starting at `off`."""
+    """Return the end offset and info of the llama_kv_cache section at `off`."""
     n_stream = _u32(buf, off, limit)
     if not 1 <= n_stream <= MAX_STREAMS:
         raise SlotFormatError(f"implausible n_stream={n_stream}")
@@ -256,12 +213,12 @@ def _kv_cache_end(buf, off: int, limit: int) -> tuple[int, dict]:
             raise SlotFormatError(f"implausible cell_count={cell_count}")
         o, ext, pos_min, pos_max = _kv_cells_end(buf, o, limit, cell_count)
         v_trans, n_layer = _u32(buf, o, limit), _u32(buf, o + 4, limit)
-        o += 16                                   # v_trans, n_layer, n_rot_k, n_rot_v
-        o = _kv_rows_end(buf, o, limit, n_layer, cell_count)          # K
+        o += 16  # v_trans, n_layer, n_rot_k, n_rot_v
+        o = _kv_rows_end(buf, o, limit, n_layer, cell_count)  # K
         if not v_trans:
-            o = _kv_rows_end(buf, o, limit, n_layer, cell_count)      # V
+            o = _kv_rows_end(buf, o, limit, n_layer, cell_count)  # V
         else:
-            for _ in range(n_layer):                                  # V, transposed
+            for _ in range(n_layer):  # V, transposed
                 typ, el, n_embd = (_u32(buf, o, limit), _u32(buf, o + 4, limit),
                                    _u32(buf, o + 8, limit))
                 if typ >= MAX_GGML_TYPE or not 0 < el <= 64:
@@ -283,10 +240,9 @@ def _skip_bufs(buf, o: int, limit: int, n: int) -> int:
 
 
 def locate_slot_end(buf, kv_off: int, limit: int) -> tuple[int, dict]:
-    """
-    Walk the KV section(s) and any server appendices from `kv_off` and return
-    (exact end offset, info). Raises SlotFormatError if the structure doesn't
-    match, in which case the caller falls back to bounding by region.
+    """Return (end offset, info) of the KV section(s) and server appendices at `kv_off`.
+
+    Raises SlotFormatError if the structure does not match.
     """
     end, info = _kv_cache_end(buf, kv_off, limit)
     info["kv_end"] = end
@@ -318,7 +274,7 @@ def locate_slot_end(buf, kv_off: int, limit: int) -> tuple[int, dict]:
 
 
 def _apply_slot_end(ex: "SlotExtraction", buf, limit: int) -> None:
-    """Fill ex.slot_end / ex.kv_info (slot files only); note what was checked."""
+    """Set ex.slot_end and ex.kv_info (slot files only)."""
     if ex.magic != MAGIC_GGSQ:
         ex.notes.append("exact end not computed (only slot/ggsq files are walked)")
         return
@@ -334,15 +290,8 @@ def _apply_slot_end(ex: "SlotExtraction", buf, limit: int) -> None:
                         f"(context shift / truncation / partial cache?)")
 
 
-# --------------------------------------------------------------------------- #
-# Core raw parser (no model needed)                                            #
-# --------------------------------------------------------------------------- #
 def parse_slot_file(path: str | Path, *, strict_magic: bool = True) -> SlotExtraction:
-    """
-    Parse a llama.cpp slot/session state file and extract its token history,
-    plus the location (offset + size) of the KV/state blob. Handles both the
-    classic and the newer extended slot layouts automatically.
-    """
+    """Parse a slot or session file: its token history and where its KV blob is."""
     path = Path(path)
     size = path.stat().st_size
     if size < MIN_HEADER:
@@ -383,20 +332,12 @@ def parse_slot_file(path: str | Path, *, strict_magic: bool = True) -> SlotExtra
     return ex
 
 
-# --------------------------------------------------------------------------- #
-# Buffer parser: parse a slot structure embedded in a blob (for carving)       #
-# --------------------------------------------------------------------------- #
 def parse_slot_buffer(buf, offset: int = 0, *, source: str = "<buffer>",
                       sha256_hex: str = "", strict_magic: bool = True,
                       region_end: Optional[int] = None) -> SlotExtraction:
-    """
-    Parse a slot/session state structure out of an in-memory buffer (bytes or
-    mmap) starting at `offset`. Use this when carving from a disk/memory image
-    where the artifact is embedded rather than a standalone file.
+    """Parse a slot or session embedded in a buffer (bytes or mmap) at `offset`, for carving.
 
-    `region_end` bounds how far the KV blob may extend (e.g. the offset of the
-    next carved header, or len(buf)); it defaults to len(buf). Offsets in the
-    returned record are absolute within the buffer.
+    region_end (default len(buf)) bounds the KV blob; offsets returned are within buf.
     """
     total = len(buf) if region_end is None else region_end
     if total - offset < MIN_HEADER:
@@ -404,13 +345,13 @@ def parse_slot_buffer(buf, offset: int = 0, *, source: str = "<buffer>",
 
     hdr = bytes(buf[offset:offset + MIN_HEADER])
     magic, version, n_tokens, tokens_off, trailer, notes = _parse_header(hdr, 0, total - offset, strict_magic)
-    tokens_off += offset        # _parse_header's offsets are relative to hdr (base 0)
+    tokens_off += offset  # relative to hdr
     tokens_nbytes = n_tokens * TOKEN_SIZE
 
     kv_off = tokens_off + tokens_nbytes + trailer
     block_start = tokens_off - (WRAPPER_HEADER if trailer else 0)
     tokens, token_format = _unpack_token_block(bytes(buf[block_start:kv_off]), n_tokens, notes)
-    kv_size = total - kv_off  # candidate KV extent, bounded by region_end
+    kv_size = total - kv_off
 
     ex = SlotExtraction(
         path=source, size=total - offset, sha256=sha256_hex,
@@ -419,23 +360,14 @@ def parse_slot_buffer(buf, offset: int = 0, *, source: str = "<buffer>",
         tokens_offset=tokens_off, kv_blob_offset=kv_off, kv_blob_size=kv_size,
         tokens=tokens, token_format=token_format, notes=notes,
     )
-    _apply_slot_end(ex, buf, total)       # exact end, if the KV structure parses
+    _apply_slot_end(ex, buf, total)
     if ex.slot_end is not None:
         ex.size = ex.slot_end - offset
     return ex
 
 
-# --------------------------------------------------------------------------- #
-# Carving: find state-file headers inside a raw blob (disk image / memory)     #
-# --------------------------------------------------------------------------- #
 def find_state_headers(blob: bytes | memoryview) -> list[dict]:
-    """
-    Scan a raw blob (unallocated space, pagefile, hiberfil, RAM image) for
-    llama.cpp state-file headers by magic signature. Returns candidate hits
-    with a cheap plausibility check on the following token count. This is the
-    signature your Module-2 carver keys on, since slot files carry no reliable
-    extension.
-    """
+    """Return every ggsn/ggsq magic in a raw blob, with its header fields and whether they are plausible."""
     data = bytes(blob) if isinstance(blob, memoryview) else blob
     hits: list[dict] = []
     for magic in (MAGIC_GGSN, MAGIC_GGSQ):
@@ -445,7 +377,6 @@ def find_state_headers(blob: bytes | memoryview) -> list[dict]:
             i = data.find(sig, start)
             if i == -1:
                 break
-            # peek version + count (classic or extended layout) if present
             if i + HEADER_SIZE <= len(data):
                 _m, ver, n = struct.unpack(HEADER_FMT, data[i:i + HEADER_SIZE])
                 try:
@@ -466,16 +397,8 @@ def find_state_headers(blob: bytes | memoryview) -> list[dict]:
     return hits
 
 
-# --------------------------------------------------------------------------- #
-# Differential analysis: confirm the token layout for YOUR build               #
-# --------------------------------------------------------------------------- #
 def differential_locate_tokens(path_a: str | Path, path_b: str | Path) -> dict:
-    """
-    Structural comparison of two slot files parsed with the layout-aware parser.
-    When B is a continuation of A (same opening prompt), A's token array should
-    be a prefix of B's. Reported for information; the authoritative validation is
-    decoding the recovered tokens and matching the known conversation.
-    """
+    """Compare two slot files where B continues A: A's tokens must be a prefix of B's."""
     exa = parse_slot_file(path_a)
     exb = parse_slot_file(path_b)
     prefix = (len(exa.tokens) <= len(exb.tokens)
@@ -491,9 +414,6 @@ def differential_locate_tokens(path_a: str | Path, path_b: str | Path) -> dict:
     }
 
 
-# --------------------------------------------------------------------------- #
-# Synthetic slots (used by tests/tokentrail and the CI smoke test)           #
-# --------------------------------------------------------------------------- #
 def _build_synthetic(path: Path, magic: int, version: int,
                      tokens: list[int], kv_blob: bytes = b"\xAB" * 64) -> None:
     """Classic layout: magic, version, count@8, tokens@12."""
@@ -517,7 +437,7 @@ def _build_synthetic_ext(path: Path, version: int, tokens: list[int],
 
 def _build_kv_section(n_cells: int, n_layer: int = 2, row: int = 8,
                       cell_ext: bool = False) -> bytes:
-    """A structurally real llama_kv_cache section: 1 stream, n_cells cells of seq 0."""
+    """A llama_kv_cache section: 1 stream, n_cells cells of seq 0."""
     out = struct.pack("<II", 1, n_cells)
     for pos in range(n_cells):
         out += struct.pack("<iI", pos, 1) + (b"\x00" * CELL_EXT_SIZE if cell_ext else b"") \
@@ -528,18 +448,16 @@ def _build_kv_section(n_cells: int, n_layer: int = 2, row: int = 8,
     return out
 
 
-# --------------------------------------------------------------------------- #
-# CLI                                                                          #
-# --------------------------------------------------------------------------- #
 def main() -> int:
-    ap = argparse.ArgumentParser(description="TokenTrail llama.cpp slot/session extractor")
+    ap = argparse.ArgumentParser(prog="python -m tokentrail.extract",
+                                 description="Read the token history of a llama.cpp slot or session file.")
     ap.add_argument("slotfile", nargs="?", help="path to a slot/session state file")
-    ap.add_argument("--json", metavar="OUT", help="write extraction metadata as JSON")
+    ap.add_argument("--json", metavar="OUT", help="write the header, tokens and KV layout as JSON")
     ap.add_argument("--loose", action="store_true", help="parse even on unknown magic")
     ap.add_argument("--diff", nargs=2, metavar=("A", "B"),
-                    help="differential-locate the token layout between two slot files")
+                    help="check the token layout on two slots, where B continues A")
     ap.add_argument("--tokens-json", action="store_true",
-                    help="print ONLY the extracted token-id array as JSON (for piping to a detokenizer)")
+                    help="print only the token ids, as JSON")
     args = ap.parse_args()
 
     if args.tokens_json:
@@ -556,8 +474,8 @@ def main() -> int:
         print(json.dumps({"slotA": exa.summary(), "slotB": exb.summary(),
                           "differential": diff}, indent=2))
         ok = bool(diff.get("layout_confirmed"))
-        print("\n>>> FORMAT VALIDATED for this build <<<" if ok else
-              "\n>>> NOT confirmed — inspect the differential output above <<<")
+        print("\nlayout confirmed for this build" if ok else
+              "\nlayout not confirmed: see the differential output above")
         return 0 if ok else 2
     if not args.slotfile:
         ap.error("slotfile is required (or use --diff)")
@@ -567,7 +485,7 @@ def main() -> int:
 
     if args.json:
         payload = ex.summary()
-        payload["tokens"] = ex.tokens            # full ids in the JSON export
+        payload["tokens"] = ex.tokens
         Path(args.json).write_text(json.dumps(payload, indent=2))
         print(f"\nwrote {args.json}")
 

@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 #
-# capture_evidence.sh - TokenTrail Part A evidence capture
-# =========================================================
-# Runs a fixed set of scripted conversations through a llama.cpp server, saves
-# each conversation as a slot file, and records SHA-256 hashes + ground truth
-# into a dated run folder. This makes the Part A captures consistent, hashed,
-# and defensible (chain of custody), and repeatable for thinking-on / thinking-off.
+# capture_evidence.sh: run the scripted conversations through llama-server, save each as a slot
+# file, and record their SHA-256 and ground truth in evidence/<run-label>/ (Part A captures).
 #
 # Usage:
 #   ./capture_evidence.sh <llama-server> <model.gguf> <run-label> \
@@ -61,7 +57,7 @@ mkdir -p "$RUN"
 BASE="http://127.0.0.1:${PORT}"
 GT="$RUN/ground_truth.jsonl"; : > "$GT"
 
-# ---- the scripted conversations (known ground truth) --------------------------
+# the scripted conversations (the ground truth)
 PROMPTS=(
   "List three common Windows persistence techniques."
   "Write a PowerShell one-liner to list all scheduled tasks."

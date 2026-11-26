@@ -4,8 +4,8 @@ Run from the repository root with Python 3.11+:
     python build_exe.py            # install requirements-tool.txt, run tests, build
     python build_exe.py --no-tests
 
-PyInstaller builds for the system it runs on: on Windows the result is dist\\tokentrail.exe,
-on Linux/macOS dist/tokentrail (no cross-compiling).
+PyInstaller builds for the system it runs on, with no cross-compiling. Windows gives
+dist\\tokentrail.exe; Linux and macOS give dist/tokentrail.
 """
 
 import argparse

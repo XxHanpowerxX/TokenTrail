@@ -81,7 +81,7 @@ poc/                 proof of concept (frozen reference)
   runs/<config>/     acquisition manifests (SHA-256), ground truth, server logs
   results/           scores and recovered transcripts
   reproduce.ps1      end-to-end reproduction on Windows
-tokentrail/          the examiner tool (menu, or python -m tokentrail ingest|recover|report)
+tokentrail/          the examiner tool (menu, or python -m tokentrail ingest|recover|report|search)
 tokentrail.spec      PyInstaller spec; build_exe.py builds dist\tokentrail.exe on Windows
 acquisition/         Part A: capture scripts, deleted-file disk and public sample builders
 recovery/            model file check, E2 with a verdict per KV cell, key check (python -m recovery); used by the tool
@@ -97,7 +97,7 @@ experiments/         one-off studies, each with its own README and results
   key_check/         cutoff and catch rate of the per-token key check
   comparison/        strings, Volatility and LangurTrace against TokenTrail on the team's evidence
   langurtrace/       setup and checks of the LangurTrace comparison tool
-scripts/             repository tooling (large-file check)
+scripts/             large-file check, and mock slots, disk image and carver for testing
 ```
 
 ## Working on the repo
