@@ -125,7 +125,7 @@ shown in its HTML report (`tokentrail report`).
     manifest's source paths, in a scratch folder.
   - LangurTrace runs there for LM Studio and Ollama, with `--user User`, since it opens databases read-write.
   - Its reports (HTML, CSV) are searched for the targets.
-- **TokenTrail** (`main` at `f5ebc30`): `tokentrail ingest`, then `recover`, with the team's model file
+- **TokenTrail** (`main` at `ae9d515`): `tokentrail ingest`, then `recover`, with the team's model file
   `Qwen3-8B-Q4_K_M.gguf` (SHA-256 `d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785`).
   - Slot files are ingested as they are.
   - The disk image is ingested with `--image`, to carve the slots.

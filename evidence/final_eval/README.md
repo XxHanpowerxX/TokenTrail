@@ -3,7 +3,10 @@
 One run of TokenTrail at a single commit over the whole Part A evidence set (the Drive upload):
 ingest, recover and report for every case, then the comparison scorer.
 
-- Tool commit: `cef311608565d858d0d5d3e9380059f94e840607` (main, "Report: model check for memory images"); test suite 99 passed, 4 skipped
+- Tool commit: `dc848c6a3cb3679621d2e8cb448f33f518c086dc` (main, "Report: model check for memory images"); test suite 99 passed, 4 skipped
+- Commit IDs: the history was rewritten on 2026-11-26 (author names and message trailers only;
+  every commit's files are unchanged), so the IDs changed. `run_log.txt` is kept as recorded: its
+  `cef3116…` is now `dc848c6…`; `e1b8fe9` is `4b7c22d`, `f5ebc30` is `ae9d515`, `e4a7121` is `684d323`.
 - Run: 2026-11-24 20:35 to 22:19 SGT, Windows 11, Python 3.14, `poc/.venv` with `requirements.txt` (pytsk3 4.15.0), `OMP_NUM_THREADS=8`
 - Model for recover: `model/Qwen3-8B-Q4_K_M.gguf` (sha256 `d98cdcbd…5785`)
 - Inputs and their SHA-256: `inputs.sha256` (lines from the Drive upload's `SHA256SUMS.txt`; all 160 files checked OK)
@@ -26,11 +29,11 @@ ingest, recover and report for every case, then the comparison scorer.
 
 Report: 0 to 1 s per case.
 
-The scores are identical to the earlier run at `e1b8fe9` (2026-11-18) and to the TokenTrail rows in
-`experiments/comparison/results/results.csv` (run at `f5ebc30`). `results.csv` here is the full table after this
+The scores are identical to the earlier run at `4b7c22d` (2026-11-18) and to the TokenTrail rows in
+`experiments/comparison/results/results.csv` (run at `ae9d515`). `results.csv` here is the full table after this
 run; the strings, Volatility and LangurTrace rows and the "Volatility memmap, then E1/E2" rows were not rerun.
 
-New in `cef3116`, checked in the reports:
+New in `dc848c6`, checked in the reports:
 - Disk image: carved slots show their ext4 file name and created/modified/changed times (pytsk3), deleted files included.
 - Process dumps: the timeline shows the process start and memory capture times from the minidump header; the report has the model check section for memory images.
 
@@ -45,9 +48,9 @@ New in `cef3116`, checked in the reports:
 
 ## Test run (fresh install)
 
-On 2026-11-24, a fresh clone of `cef3116`, a new venv and `pip install -r requirements.txt`, then the README's
+On 2026-11-24, a fresh clone of `dc848c6`, a new venv and `pip install -r requirements.txt`, then the README's
 "Verify it yourself" steps on the public sample: hashes match the README table, `verify_sample.py` 17/17,
 `python -m recovery` on `s1_canary.bin` reproduces `expected/s1_canary.e2.txt` (contains `ZEPHYR-7429`), and on
 `s1_canary_tampered.bin` E2 still reads `ZEPHYR-7429` and warns at positions 34-37 while E1 reads `ZEPHYR-1234`.
 `tokentrail ingest` (each slot), `recover` and `report --keywords-file` give the same results from source and from the
-released `tokentrail.exe` (SHA-256 `37f326bb…d32e`, built from `e4a7121`, which predates the 4 newest commits).
+released `tokentrail.exe` (SHA-256 `37f326bb…d32e`, built from `684d323`, which predates the 4 newest commits).
