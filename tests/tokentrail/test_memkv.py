@@ -1,7 +1,4 @@
-"""Unit tests for tokentrail.memkv.
-
-Tests RAM layer-0 V-row scan + E2, token-ID array E1, and best-effort report.
-"""
+"""Tests for tokentrail.memkv: the layer-0 V row scan (E2), token arrays (E1) and the report."""
 
 from __future__ import annotations
 
@@ -15,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-# Ensure repo root is on sys.path when running script directly
+# the repository root, when run as a script
 _REPO = Path(__file__).resolve().parents[2]
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
@@ -205,9 +202,11 @@ class MemKVTests(unittest.TestCase):
         self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
 
     def test_rows_hidden_in_dense_f16_data_are_found_and_the_rest_is_skipped(self):
-        """Real memory holds MB of other 16-bit tensors in which nearly every offset passes the
-        cheap shape checks. The prefix lookup must keep only offsets whose leading values are in
-        the table, so a dense region costs no full comparisons and the real run is still found."""
+        """Dense F16 data: the prefix lookup skips it, and the real run is still found.
+
+        Real memory holds MBs of other 16-bit tensors. Nearly every offset there passes the cheap shape
+        checks. Only offsets whose leading values are in the table may reach the full comparison.
+        """
         tbl = self.tables.for_cache("F16", 0)
         rows = tbl.rows[tbl.row_of[CONV]].astype(np.float32)
         noisy = rows * (1 + np.random.default_rng(5).uniform(-1e-4, 1e-4, rows.shape))

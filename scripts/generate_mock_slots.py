@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""Component 1: Generate a matching tiny Qwen3 GGUF and 16 structurally and
-mathematically valid ggsq v4 slot .bin files for end-to-end testing.
+"""Write a tiny Qwen3 GGUF and 16 ggsq v4 slots made with it, for end-to-end tests.
 
-Writes to work/mock_poc/models/mock_qwen3.gguf and
-work/mock_poc/runs/<config>/slots/<conv>.bin so Component 2 can build a
-synthetic disk image that works with both carve_and_verify.py and tokentrail
-(fingerprint, E1, E2, comparison, and HTML report).
+The slots' layer-0 K and V are real for that GGUF. Output: work/mock_poc/models/ and
+work/mock_poc/runs/<config>/slots/.
 """
 
 from __future__ import annotations
@@ -23,9 +20,7 @@ from gguf import GGMLQuantizationType
 from gguf.quants import quantize
 import numpy as np
 
-# =========================================================================== #
-# EDITABLE CONFIGURATION VARIABLES                                            #
-# =========================================================================== #
+# Settings
 REPO_ROOT = Path(__file__).resolve().parent.parent
 POC_RUNS_DIR = REPO_ROOT / "poc" / "runs"
 MOCK_OUT_DIR = REPO_ROOT / "work" / "mock_poc"
@@ -57,7 +52,6 @@ MOCK_EPS = 1e-6
 MAGIC_GGSQ = 0x67677371
 STATE_VERSION = 4
 LLAMA_TOKEN_NULL = -1
-# =========================================================================== #
 
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "poc" / "src"))
@@ -200,9 +194,9 @@ def write_mock_gguf(model_path: Path, vocab: list[str], token_types: list[int], 
 
 
 def pack_server_tokens(token_ids: list[int]) -> tuple[bytes, int]:
-    """Pack token IDs in llama-server's server_tokens v1 wrapper:
-    i32 -1 | u32 version (1) | u32 n | i32 ids[n] | u32 n_media (0)
-    Total int32 words = n + 4.
+    """Pack token IDs in llama-server's server_tokens v1 wrapper (n + 4 int32 words).
+
+    Layout: i32 -1 | u32 version (1) | u32 n | i32 ids[n] | u32 n_media (0)
     """
     n = len(token_ids)
     words = [LLAMA_TOKEN_NULL, 1, n, *token_ids, 0]
@@ -232,29 +226,28 @@ def build_ggsq_v4_bytes(
     """Construct a ggsq v4 slot file whose layer-0 K/V match `model`'s weights."""
     buf = bytearray()
 
-    # 1. Header + packed server_tokens
+    # header and packed server_tokens
     tok_blob, n_token_words = pack_server_tokens(token_ids)
     buf.extend(struct.pack("<III", MAGIC_GGSQ, STATE_VERSION, n_token_words))
     buf.extend(tok_blob)
 
-    # 2. Streams header (1 stream, cell_count == len(token_ids))
+    # 1 stream, one cell per token
     cell_count = len(token_ids)
     pos = np.arange(cell_count, dtype=np.int64)
     buf.extend(struct.pack("<II", 1, cell_count))
     for p in range(cell_count):
         buf.extend(struct.pack("<iIi", p, 1, 0))
 
-    # 3. KV stream config: u32 v_trans | u32 n_layer | u32 n_rot_k | u32 n_rot_v
+    # u32 v_trans | u32 n_layer | u32 n_rot_k | u32 n_rot_v
     n_layer = model.n_layer
     kv_width = model.n_head_kv * model.head_dim
     n_rot_k, n_rot_v = (128, 64) if kv_ggml_type == 8 else (0, 0)
     buf.extend(struct.pack("<IIII", v_trans, n_layer, n_rot_k, n_rot_v))
 
-    # Compute true layer-0 V and K from the GGUF weights
     v0, k0 = simulate_kv(model, np.asarray(token_ids, dtype=np.int64), pos)
     k0_bytes, row_bytes = _encode_kv_layer(k0, kv_ggml_type, n_rot_k)
 
-    # 4. K layers: layer 0 real, remaining layers finite random filler
+    # K: layer 0 real, the other layers random
     for il in range(n_layer):
         buf.extend(struct.pack("<iQ", kv_ggml_type, row_bytes))
         if il == 0:
@@ -262,7 +255,7 @@ def build_ggsq_v4_bytes(
         else:
             buf.extend(finite_random_bytes(rng, row_bytes * cell_count))
 
-    # 5. V layers: layer 0 real, remaining layers finite random filler
+    # V: the same
     for il in range(n_layer):
         if not v_trans:
             if il == 0:
@@ -308,7 +301,7 @@ def generate_mock_suite(
     write_mock_gguf(model_path, vocab_builder.vocab, vocab_builder.token_types, seed=seed)
     model = Model(str(model_path))
 
-    # Confirm lossless round-trip through the GGUF tokenizer before writing slots
+    # each conversation must survive a round trip through the tokenizer
     for key, ids in encoded.items():
         if detok(model, ids) != chats[key]:
             raise RuntimeError(f"Tokenizer round-trip mismatch for {key}")
@@ -342,9 +335,9 @@ def generate_mock_suite(
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--poc-runs", type=Path, default=POC_RUNS_DIR,
-                    help="PoC runs directory containing */ground_truth/*.json")
+                    help="PoC runs folder holding */ground_truth/*.json")
     ap.add_argument("--out-dir", type=Path, default=MOCK_OUT_DIR,
-                    help="Destination root for mock_qwen3.gguf and runs/*/slots/*.bin")
+                    help="where to write mock_qwen3.gguf and runs/*/slots/*.bin")
     ap.add_argument("--seed", type=int, default=2026)
     args = ap.parse_args()
 

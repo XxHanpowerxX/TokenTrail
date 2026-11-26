@@ -106,7 +106,6 @@ def pick_case(action: str) -> Case | None:
     return Case(p)
 
 
-# --------------------------------------------------------------------------- actions
 def do_ingest() -> None:
     """1. Ingest: evidence type, path, examiner, case name; prints case and SHA-256."""
     from tokentrail.cli import ingest
@@ -115,9 +114,8 @@ def do_ingest() -> None:
     if t is None:
         return
     label, formats, image, types = EVIDENCE[t]
-    kind = "file"
     print(f"\n{label}: {formats}")
-    src = ask_path(kind, label.lower(), types)
+    src = ask_path("file", label.lower(), types)
     if src is None:
         return
     print("\nThe evidence is opened read-only: TokenTrail never writes to it.")
@@ -139,7 +137,7 @@ def do_ingest() -> None:
             break
 
     verify = True
-    if kind == "file" and src.stat().st_size > (2 << 30):
+    if src.stat().st_size > (2 << 30):
         verify = yes("Hash the evidence a second time afterwards to prove it was not changed? "
                      "(recommended; doubles the time on large images)")
     print(f"\nAcquiring {src} ... (hashing and searching; large images take a while)")

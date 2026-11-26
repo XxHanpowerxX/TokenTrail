@@ -25,10 +25,10 @@ class NoModelMatch(Exception):
 
 
 def fingerprint(slot_path: str, model_paths: list[str], use_tokens: bool = True) -> dict:
-    """Compare a slot file with each model file. Return the slot's shape and the files, best first.
+    """Compare a slot file with each model file; return the slot's shape and the files, best first.
 
-    With use_tokens False, tokens[] is ignored (it may be edited) and each cell's token is its
-    nearest V row, which builds and caches each fitting file's V table.
+    With use_tokens False, tokens[] is ignored, as it may be edited. Each cell's token is then its
+    nearest V row. This builds and caches the V table of each file that fits.
     """
     st = parse(slot_path, want_layers=(0,))
     s = next(x for x in st["streams"] if x["cell_count"])
@@ -142,8 +142,8 @@ def model_shape(reader: gguf.GGUFReader) -> dict:
 def simulate_kv(m: Model, ids: np.ndarray, pos: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return layer-0 V and K for tokens at positions, as ggml-cpu computes them before caching.
 
-    V = W_v @ q(h); K = RoPE_neox(RMSNorm_head(W_k @ q(h)) * k_norm, pos), where q is the
-    activation round trip of each weight's type (qwen3 graph, llama.cpp src/models/qwen3.cpp).
+    V = W_v @ q(h); K = RoPE_neox(RMSNorm_head(W_k @ q(h)) * k_norm, pos).
+    q is the activation round trip for each weight's type (llama.cpp src/models/qwen3.cpp).
     """
     h = rms_norm_engine(
         m.weight("token_embd.weight", ids), m.weight("blk.0.attn_norm.weight").reshape(-1), m.eps

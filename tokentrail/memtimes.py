@@ -1,15 +1,10 @@
-"""Times for a memory image (RAM capture or process dump), which has no file system.
+"""Times for a memory image: when it was captured, and times written near each chat in it.
 
-Two kinds:
-- When the memory was captured. A Windows minidump (.dmp from Task Manager or ProcDump) records it in
-  its header, with the dumped process's name, id and start time; a 64-bit Windows crash dump
-  (PAGEDU64) records the system time of the dump. A raw capture (.raw from WinPmem, DumpIt, FTK
-  Imager) has no header: the dump file's modified time stands in (usually when the capture finished),
-  unless the examiner gives the capture time.
-- Times written in the data near a chat found in memory: an API reply's "created" (llama-server,
-  LM Studio's server), Ollama's "created_at", LM Studio's "createdAt", an HTTP "Date:" header. They
-  are kept only if plausible (2015 up to the capture time) and are not verified: nothing proves a
-  time belongs to that chat rather than to one next to it.
+The capture time comes from a minidump or crash dump header. Else the examiner gives it. Else the
+file's modified time stands in.
+
+Times near a chat ("created", "created_at", "createdAt", HTTP Date) are kept if plausible (2015
+to the capture). Nothing proves they belong to that chat.
 """
 
 from __future__ import annotations
@@ -27,10 +22,6 @@ EARLIEST = _dt.datetime(2015, 1, 1, tzinfo=_dt.timezone.utc).timestamp()
 WINDOW = 64 * 1024  # bytes searched before and after an item for times
 MAX_PER_ITEM = 3
 FILETIME_EPOCH = 116444736000000000  # 1601-01-01 to 1970-01-01, in 100 ns
-
-
-def _filetime(v: int) -> Optional[float]:
-    return (v - FILETIME_EPOCH) / 1e7 if v > FILETIME_EPOCH else None
 
 
 def _plausible(t: Optional[float], latest: float) -> bool:
@@ -69,7 +60,9 @@ def _crash_dump(mm) -> Optional[dict]:
     """System time of the dump from a 64-bit Windows crash dump header (PAGEDU64)."""
     if len(mm) < 0xFB0 or mm[:8] != b"PAGEDU64":
         return None
-    return {"captured": _filetime(struct.unpack_from("<Q", mm, 0xFA8)[0]), "source": "crash dump header"}
+    ft = struct.unpack_from("<Q", mm, 0xFA8)[0]  # FILETIME
+    return {"captured": (ft - FILETIME_EPOCH) / 1e7 if ft > FILETIME_EPOCH else None,
+            "source": "crash dump header"}
 
 
 def capture_info(path: Path, captured: Optional[float] = None) -> dict:
@@ -148,8 +141,8 @@ def _scan(buf: bytes, base: int, latest: float) -> list[dict]:
 
 
 def content_times(path: Path, items: list, latest: float) -> int:
-    """Attach to each memory-scan item (chat text, token run) the times found within WINDOW bytes
-    of it, nearest first (at most MAX_PER_ITEM distinct times). Returns how many items got one."""
+    """Give each memory-scan item up to MAX_PER_ITEM times found within WINDOW bytes of it, nearest
+    first. Returns how many items got one."""
     targets = [it for it in items if it.discovered_via == "memory-scan" and it.offset is not None]
     if not targets or not Path(path).stat().st_size:
         return 0

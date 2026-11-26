@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build a raw ext4 disk image holding slot files, some deleted, then used a little more.
 
-Runs without root by driving the filesystem with e2fsprogs (mkfs.ext4 + debugfs), so it
-needs Linux or WSL. The files go through a real filesystem: `rm` frees the inode and
-blocks and leaves the data on disk until the allocator reuses it.
+It needs no root: e2fsprogs (mkfs.ext4 and debugfs) drive the file system, so it needs Linux or
+WSL. The files go through a real file system. `rm` frees the inode and blocks. The data stays on
+disk until the allocator reuses it.
 
 Writes, into --out:
   disk.img        the raw image handed to carving

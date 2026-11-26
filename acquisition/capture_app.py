@@ -1,9 +1,8 @@
-"""Run the scripted chats through Ollama or LM Studio and dump the model runner process.
+"""Run the scripted chats through Ollama or LM Studio, then dump the model runner process.
 
-Windows only (the dump uses MiniDumpWriteDump). Ground truth follows the layout of
-poc/runs/<config>/ground_truth/. The model stays loaded while the dump is taken, so the
-last chat is still open in the runner. No administrator rights are needed for a process
-owned by the same user. The model runs on the CPU so the KV cache stays in process memory.
+Windows only. The model runs on the CPU, so the KV cache is in process memory. The model stays
+loaded during the dump, so the last chat is still open. No admin rights are needed for your own
+process. Ground truth uses the layout of poc/runs/<config>/ground_truth/.
 
   python capture_app.py --engine ollama --model hf.co/Qwen/Qwen3-8B-GGUF:Q4_K_M \
       --config ollama_q8b_think_off --out ../work/app_captures

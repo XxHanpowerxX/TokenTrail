@@ -1,10 +1,11 @@
 """Build layer0.npz: enough of two PoC slots and two GGUFs to recompute layer-0 K and V.
 
-Keeps the first KV head (128 of 1,024 values) of 24 cells per slot, and only the weights that
-head needs: attn_v and attn_k rows 0-127, the norms, and the token_embd rows of those tokens.
-RMSNorm, RoPE and the Hadamard blocks (64 for V, 128 for K) all work within one head, so the
-slice recomputes exactly. Keys are "<slot or model>:<name>", with GGUF tensor names and the
-slot fields as parse_state names them. Run once from the repo root with the poc/.venv Python:
+It keeps the first KV head (128 of 1,024 values) of 24 cells per slot. It keeps only the weights
+that head needs: attn_v and attn_k rows 0-127, the norms, and those tokens' token_embd rows.
+RMSNorm, RoPE and the Hadamard blocks all work within one head, so the slice recomputes exactly.
+Keys are "<slot or model>:<name>": GGUF tensor names, and slot fields as parse_state names them.
+
+Run once from the repo root with the poc/.venv Python:
 
     python -m tests.recovery.data.build_layer0 <poc dir>
 """

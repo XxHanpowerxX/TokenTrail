@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Carve ggsq slot files from a disk image using the full structural parser to find
-exact byte lengths, recover each artifact, and verify SHA-256 hashes against ground truth.
+"""Carve ggsq slots from a disk image and check each SHA-256 against the ground truth.
+
+Each slot's exact length comes from its KV structure.
 """
 
 from __future__ import annotations
@@ -16,24 +17,19 @@ from pathlib import Path
 
 from gguf import GGMLQuantizationType
 
-# =========================================================================== #
-# EDITABLE CONFIGURATION VARIABLES                                            #
-# =========================================================================== #
+# Settings
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Default input image and ground-truth manifest (Synthetic Disk Harness)
 DEFAULT_IMAGE_PATH = REPO_ROOT / "work" / "synthetic_disk" / "fake_disk.img"
 DEFAULT_GT_MANIFEST = REPO_ROOT / "work" / "synthetic_disk" / "ground_truth_placements.json"
 
-# Output directory where carved .bin slot files and verification report are saved
 DEFAULT_CARVED_OUT_DIR = REPO_ROOT / "work" / "carved_output"
 
-# Optional glob for real PoC manifests (used when testing Teammate A's real images)
+# the real PoC manifests, for real images
 POC_MANIFEST_GLOB = str(REPO_ROOT / "poc" / "runs" / "*" / "manifest.json")
-# =========================================================================== #
 
 sys.path.insert(0, str(REPO_ROOT / "poc" / "src"))
-from parse_state import GGSQ, LLAMA_TOKEN_NULL, SCKP, parse as full_parse  # noqa: E402
+from parse_state import GGSQ, LLAMA_TOKEN_NULL, parse as full_parse  # noqa: E402
 
 SIG_GGSQ = struct.pack("<I", GGSQ)
 MAX_PLAUSIBLE_TOKENS = 4_000_000
@@ -47,7 +43,7 @@ def sha256_bytes(b: bytes | memoryview) -> str:
 
 
 class BoundedCursor:
-    """Zero-copy binary reader over an mmap/buffer starting at an arbitrary offset."""
+    """Little-endian reads from a buffer, bounds-checked."""
 
     def __init__(self, buf: mmap.mmap | bytes, start: int = 0):
         self.b = buf
@@ -106,12 +102,11 @@ def unpack_tokens_list(words: tuple[int, ...]) -> dict:
 
 
 def measure_ggsq_slot(mm: mmap.mmap, offset: int, cell_ext: bool = False) -> dict | None:
-    """Validate a candidate ggsq header at `offset` and use the full structural layout
-    to determine its exact end offset.
+    """Check a ggsq header at `offset` and find the slot's exact end.
 
-    Returns None if the header/token block is a false positive or corrupt decoy.
-    Returns a dict with `kv_intact=True` and exact `end_offset` if the full file is intact,
-    or `kv_intact=False` with `token_slice_end` if only the header + tokens survived.
+    Returns None for a false hit or a decoy. Otherwise returns a dict:
+    - whole slot there: kv_intact True, and end_offset
+    - only header and tokens there: kv_intact False, and token_slice_end
     """
     r = BoundedCursor(mm, offset)
     try:
@@ -129,7 +124,6 @@ def measure_ggsq_slot(mm: mmap.mmap, offset: int, cell_ext: bool = False) -> dic
 
     token_slice_end = r.o  # Exact end of header + tokens[] (12 + 4 * n_tok_words)
 
-    # Walk the KV cache stream layout to find the exact end of the slot file
     try:
         n_stream = r.u32()
         if not (1 <= n_stream <= MAX_PLAUSIBLE_STREAMS):
@@ -164,7 +158,6 @@ def measure_ggsq_slot(mm: mmap.mmap, offset: int, cell_ext: bool = False) -> dic
                     raise ValueError(f"implausible K row size {row}")
                 r.skip(row * cc)
 
-            # V layers
             for _ in range(n_layer):
                 vt = r.i32()
                 GGMLQuantizationType(vt)
@@ -195,7 +188,7 @@ def measure_ggsq_slot(mm: mmap.mmap, offset: int, cell_ext: bool = False) -> dic
             "kv_intact": True,
         }
     except ValueError as e:
-        # Header and server_tokens are valid, but the KV cache was truncated/overwritten
+        # header and tokens are fine, the KV cache is cut or overwritten
         return {
             "offset": offset,
             "end_offset": token_slice_end,
@@ -229,7 +222,6 @@ def carve_image(image_path: Path, out_dir: Path) -> list[dict]:
 
                 info = measure_ggsq_slot(mm, hit)
                 if info is None:
-                    # Reject false positive / corrupt decoy signature and keep scanning
                     start = hit + 4
                     continue
 
@@ -247,13 +239,12 @@ def carve_image(image_path: Path, out_dir: Path) -> list[dict]:
                 info["sha256"] = sha256_bytes(raw_slice)
                 info["token_slice_sha256"] = sha256_bytes(tok_slice)
 
-                # Confirm intact files also pass poc/src/parse_state.py with 0 trailing bytes
+                # an intact slot must also parse with poc/src/parse_state.py, no bytes left
                 if info["kv_intact"]:
                     st = full_parse(str(dest), want_layers=(0,))
                     info["parse_state_verified"] = (st["trailing_bytes"] == 0)
 
                 results.append(info)
-                # Advance past the carved region so internal bytes cannot re-trigger
                 start = info["end_offset"]
         finally:
             mm.close()
@@ -282,7 +273,7 @@ def verify_against_synthetic_gt(carved: list[dict], gt_manifest_path: Path) -> b
         if exp.get("kv_intact", True):
             hash_ok = (got["sha256"] == exp["sha256"]) and (got["size"] == exp["size"])
         else:
-            # For tail-overwritten deleted slots, verify the intact token slice hash
+            # a slot with an overwritten tail: only its token slice can match
             hash_ok = got["token_slice_sha256"] == exp["token_slice_sha256"]
 
         passed = tok_ok and hash_ok
@@ -310,7 +301,6 @@ def verify_against_poc_hashes(carved: list[dict], manifest_glob: str) -> None:
     for mp in sorted(glob.glob(manifest_glob)):
         data = json.loads(Path(mp).read_text(encoding="utf-8"))
         run_name = Path(mp).parent.name
-        # Support flat or nested sha256 entries in poc/runs/*/manifest.json
         for k, v in data.items():
             if isinstance(v, dict) and "sha256" in v:
                 known_hashes[v["sha256"]] = f"{run_name}/{k}"
@@ -328,13 +318,13 @@ def verify_against_poc_hashes(carved: list[dict], manifest_glob: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("image", nargs="?", type=Path, default=DEFAULT_IMAGE_PATH,
-                    help="Path to synthetic or real disk/memory image")
+                    help="disk or memory image, synthetic or real")
     ap.add_argument("--gt", type=Path, default=DEFAULT_GT_MANIFEST,
-                    help="Path to ground_truth_placements.json (omit or pass --no-gt for real images)")
+                    help="ground_truth_placements.json (for real images, omit it or pass --no-gt)")
     ap.add_argument("--no-gt", action="store_true",
-                    help="Skip synthetic placement manifest check (use for real disk captures)")
+                    help="skip the ground-truth check (for real disk captures)")
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_CARVED_OUT_DIR,
-                    help="Directory to write carved .bin files and report.json")
+                    help="folder for the carved .bin files and report.json")
     args = ap.parse_args()
 
     if not args.image.exists():

@@ -1,10 +1,11 @@
-"""Measure the key check on the 16 PoC slots: gaps of correct and wrong tokens per cell.
+"""Measure the key check on the 16 PoC slots: the gaps of right and wrong tokens per cell.
 
-Wrong tokens per cell: the nearest other row of the V table (the hardest swap) and a random
-token. The chats hold no token of the cluster (experiments/vocab_collision/), so each
-cluster token is also simulated at a random position and swapped for its nearest other row.
-Writes results/results.csv: per cache type and kind of token, the cells passing the cutoff
-and the gaps. Run from the repo root with the poc/.venv Python, at most 8 threads (README):
+Two wrong tokens per cell: the nearest other V table row (the hardest swap) and a random token.
+The chats hold no cluster token (experiments/vocab_collision/). So each cluster token is also
+placed at a random position and swapped for its nearest other row.
+
+Writes results/results.csv: cells passing the cutoff, and the gaps, per cache type and token
+kind. Run from the repo root with the poc/.venv Python (at most 8 threads, see README):
 
     python -m experiments.key_check.run <poc dir>
 """
@@ -43,8 +44,8 @@ def wrong_tokens(table, v: np.ndarray, true_ids: np.ndarray) -> tuple[np.ndarray
 def cluster_swaps(m: Model, tables, s: dict, rng) -> tuple[np.ndarray, int, int]:
     """Return the gaps of cluster tokens swapped for their nearest other row.
 
-    Each cluster token is simulated at a random position in the stored form of stream s. Also
-    returns the number of cluster tokens, and how many share their row (duplicates).
+    Each cluster token is placed at a random position, in stream s's stored form. Also returns the
+    number of cluster tokens, and how many share their row.
     """
     table = tables.for_cache(s["v_type"], s["n_rot_v"])
     norm = np.sqrt(table.row_norm2)

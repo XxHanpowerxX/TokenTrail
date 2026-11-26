@@ -1,4 +1,7 @@
-"""The report's model check for a memory image (no session header: chosen by what each file rebuilt)."""
+"""The report's model check for a memory image.
+
+RAM has no session header, so the model is the one that rebuilt the most.
+"""
 
 import unittest
 

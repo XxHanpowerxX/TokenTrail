@@ -523,8 +523,10 @@ if __name__ == "__main__":
 def write_slot(
     path: Path, words: list[int], cells: list[int], V: np.ndarray, n_layer: int = 36
 ) -> None:
-    """A llama-server slot file (ggsq v4): header, tokens[], one stream of F16 K and V for every layer.
-    Layer 0's V row of cell p is V[cells[p]]; the other layers are filler."""
+    """Write a llama-server slot (ggsq v4): header, tokens[], one stream of F16 K and V for all layers.
+
+    Layer 0's V row of cell p is V[cells[p]]. The other layers are filler.
+    """
     cc, row = len(cells), V.shape[1] * 2
     with open(path, "wb") as f:
         f.write(struct.pack("<III", extract.MAGIC_GGSQ, 4, len(words)))
@@ -541,8 +543,10 @@ def write_slot(
 
 
 def fake_fingerprint(label="exact_file"):
-    """recovery.fingerprint.fingerprint stand-in: the tiny test GGUF has F32 weights, which the real
-    check cannot recompute layer-0 K and V for."""
+    """Stand in for recovery.fingerprint.fingerprint.
+
+    The tiny test GGUF has F32 weights. The real check cannot recompute layer-0 K and V from them.
+    """
 
     def fp(slot, paths, use_tokens=True):
         c = {"path": paths[0], "label": label, "v_gap": 0.0, "k_gap": 0.0, "reason": "test"}
@@ -695,16 +699,20 @@ class E2(SlotCase):
 
 
 class OtherArchitecture(unittest.TestCase):
-    """A slot from an architecture E2 does not cover (Llama here, as the example): E2 and the model
-    check compute Qwen3's layer 0 only, so E1 runs alone, with a warning."""
+    """A slot from an architecture E2 does not cover (here Llama).
+
+    E2 and the model check do Qwen3's layer 0 only. So E1 runs alone, with a warning.
+    """
 
     VOCAB = ["<|begin_of_text|>", "<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>",
              "system", "user", "assistant", "ĊĊ", "Hi", "Ġthere", "Ok"]  # fmt: skip
     CONV = [0, 1, 4, 2, 7, 8, 3, 1, 5, 2, 7, 8, 9, 3, 1, 6, 2, 7, 10, 3]
 
     def recover(self, qwen_too: bool = False, session: bool = False) -> dict:
-        """Ingest a Llama slot (or session file) and recover it against llama.gguf, plus a Qwen3
-        file of its shape with qwen_too."""
+        """Ingest a Llama slot (or session file) and recover it with llama.gguf.
+
+        With qwen_too, a Qwen3 file of the same shape is a candidate too.
+        """
         t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(t.cleanup)
         self.addCleanup(gc.collect)  # GGUF readers' memory maps hold the files open on Windows

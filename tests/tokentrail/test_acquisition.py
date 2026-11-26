@@ -1,7 +1,4 @@
-"""Parser, carving and acquisition checks on synthetic slots, images and memory dumps.
-
-Moved from the --selftest runners of tokentrail/extract.py and tokentrail/acquire.py, so CI runs them.
-"""
+"""Parser, carving and acquisition checks on synthetic slots, images and memory dumps."""
 
 import struct
 import unittest

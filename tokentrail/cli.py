@@ -1,9 +1,10 @@
-"""Command line: tokentrail {ingest,recover,report} [--case NAME|DIR] ...  (no arguments: menu)
+"""Command line: tokentrail {ingest,recover,report,search} [--case NAME|DIR] ... (no arguments: menu)
 
-ingest   hash and record a session (slot) file or a disk/memory image (read-only), carve slots
-recover  model check, then E1 (tokens[] only) and E2 (layer-0 KV cache only), compared; memory images
-         are also scanned for header-less KV rows and token arrays (tokentrail/memkv.py)
-report   examiner report: <case>/<case id>.html, with keyword hits in the transcripts (and evidence)
+ingest   hash and record a slot file or a disk or memory image (read-only); carve slots
+recover  check the model, then run E1 (tokens[]) and E2 (layer-0 KV) and compare them;
+         memory images are scanned for KV rows and token arrays (memkv)
+report   write <case>/<case id>.html, with keyword hits
+search   find terms in transcripts and carved data (tokentrail search -h)
 """
 
 import argparse
@@ -20,17 +21,12 @@ SLOT_KINDS = ("llama_slot", "llama_session")
 MEMORY_IMAGE = "memory image"
 
 
-def is_memory(man: dict) -> bool:
-    """Whether an ingest was a memory image (RAM capture or process dump)."""
-    return man.get("evidence_type") == MEMORY_IMAGE or "memory-scan" in man.get("mode", "")
-
-
 def memory_ingests(case: Case) -> list[dict]:
-    """The manifests of the memory images ingested into the case."""
-    return [m for m in case.manifests() if is_memory(m)]
+    """The manifests of the memory images (RAM captures, process dumps) ingested into the case."""
+    return [m for m in case.manifests()
+            if m.get("evidence_type") == MEMORY_IMAGE or "memory-scan" in m.get("mode", "")]
 
 
-# --------------------------------------------------------------------------- ingest
 def ingest(src: str | Path, case: Case, *, image: bool = False, verify: bool = True,
            evidence_type: str | None = None, first_name: str = "", last_name: str = "",
            mem_scan: bool = False, no_db: bool = False, scan_options: dict | None = None,
@@ -114,7 +110,6 @@ def cmd_ingest(a) -> int:
     return 0
 
 
-# --------------------------------------------------------------------------- recover
 def _slot_path(case: Case, it: dict) -> Path:
     return case.root / it["carved_path"] if it["carved_path"] else Path(it["source"])
 
@@ -139,8 +134,10 @@ def models_in_case(case: Case) -> list[str]:
 
 
 def model_candidates(case: Case, models: list[str] | str | None) -> list[str]:
-    """Return the GGUF files to check a slot against: those given (files or folders) and the ones
-    ingest found in the evidence, without duplicates."""
+    """Return the GGUF files to check a slot against, without duplicates.
+
+    Those are the files given (files or folders), and the ones ingest found in the evidence.
+    """
     from recovery.fingerprint import model_files
 
     given = [models] if isinstance(models, str) else list(models or [])
@@ -209,8 +206,8 @@ def check_model(slot: Path, candidates: list[str], allow_same_model: bool) -> di
 def other_architecture(shape: dict, candidates: list[str]) -> tuple[str, str] | None:
     """Return the first file that fits the slot's shape but is not Qwen3, and why E2 skips it.
 
-    None if a Qwen3 file fits too: then the slot may be Qwen3's with tokens[] edited, and the
-    model check must go on to its KV-only retry rather than decode with another vocabulary.
+    Returns None if a Qwen3 file fits too. The slot may then be Qwen3's with tokens[] edited. So the
+    model check must retry from the KV cache, not decode with another vocabulary.
     """
     import gguf
     from recovery.fingerprint import model_shape, shape_mismatch
@@ -233,10 +230,10 @@ def other_architecture(shape: dict, candidates: list[str]) -> tuple[str, str] | 
 
 
 def vocab_model(path: str):
-    """The GGUF's vocabulary alone (what E1 needs), for an architecture tt_common.Model refuses.
+    """Return the GGUF's vocabulary alone (all E1 needs), for an architecture tt_common.Model refuses.
 
     tt_common decodes GPT-2 byte-level pieces. A SentencePiece vocabulary ("▁" for a space,
-    "<0x0A>" for a byte) is rewritten into that form, so the same decoding works unchanged.
+    "<0x0A>" for a byte) is rewritten into that form.
     """
     import re
     from types import SimpleNamespace
@@ -308,12 +305,9 @@ def model_shape(m) -> dict:
 def recover(case: Case, models: list[str] | str | None = None, *, items: list[str] | None = None,
             method: str = "both", allow_same_model: bool = False, cache: str | None = None,
             echo=print) -> list[dict]:
-    """Recover each slot item with E1 and E2, two separate methods. Returns one summary per item.
+    """Check the model, then recover each slot and memory image. Returns one summary per item.
 
-    The model file is named first by the fingerprint (recovery/fingerprint.py); a file that did not
-    make the slot is refused. E1 reads only tokens[] and the GGUF vocabulary. E2 ignores tokens[]
-    and matches layer 0's V rows (K rows: a consistency check) against a table from the GGUF
-    weights. method "both" runs each that has data; where both succeed they are compared.
+    A slot gets E1 and E2, compared where both work. A memory image gets memkv.
     """
     case.require()
     todo = [it for it in case.items() if it["kind"] in SLOT_KINDS and (not items or it["id"] in items)]
@@ -402,12 +396,8 @@ def recover(case: Case, models: list[str] | str | None = None, *, items: list[st
 
 
 def recover_memory(case: Case, man: dict, candidates: list[str], cache: str | None) -> dict:
-    """Run memkv on one ingested memory image: header-less layer-0 V rows (E2) and token-ID arrays (E1).
-
-    The image's hash is re-checked first. memkv is run with each candidate model; the one that
-    matches the most KV cells and token arrays is kept (the others are listed with their counts).
-    Saves <case>/memory/<ingest>.json and one .txt transcript per recovered conversation.
-    """
+    """Re-hash one memory image and run memkv with each candidate model; keep the model that matches
+    most. Saves <case>/memory/<ingest>.json and a .txt per conversation."""
     from tokentrail import memkv
 
     src = man["input"]
@@ -598,10 +588,11 @@ def cmd_recover(a) -> int:
     return 0 if all(d["status"] == "ok" for d in done) else 1
 
 
-# --------------------------------------------------------------------------- report
 def report(case: Case, keywords: list[str] | None = None, raw: bool = False) -> Path:
-    """Write <case>/<case id>.html and return its path. With keywords, search the recovered
-    transcripts (and with raw, the evidence bytes) first and show the hits in the report."""
+    """Write <case>/<case id>.html and return its path.
+
+    With keywords, the transcripts are searched first (and with raw, the evidence bytes too).
+    """
     from tokentrail.report_html import build, render
     from tokentrail.search import search
 
@@ -623,34 +614,15 @@ def cmd_report(a) -> int:
     return 0
 
 
-# --------------------------------------------------------------------------- search
-def cmd_search(a) -> int:
-    """CLI wrapper of term_search."""
-    from tokentrail import term_search
-
-    args = ["--case", a.case]
-    if a.terms:
-        args += ["--terms"] + a.terms
-    if a.model:
-        args += ["--model", a.model]
-    if a.carved_only:
-        args.append("--carved-only")
-    if a.transcripts_only:
-        args.append("--transcripts-only")
-    if a.case_sensitive:
-        args.append("--case-sensitive")
-    if a.max_hits:
-        args += ["--max-hits", str(a.max_hits)]
-    if a.json:
-        args.append("--json")
-    if a.out:
-        args += ["--out", a.out]
-    return term_search.main(args)
-
-
-# --------------------------------------------------------------------------- main
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and run one subcommand."""
+    argv = sys.argv[1:] if argv is None else argv
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if argv[:1] == ["search"]:  # term_search parses its own options
+        from tokentrail import term_search
+
+        return term_search.main(argv[1:])
     ap = argparse.ArgumentParser(prog="tokentrail", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -702,21 +674,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="also search the raw evidence bytes (UTF-8 and UTF-16LE; slow on large images)")
     p.set_defaults(func=cmd_report)
 
-    p = sub.add_parser("search", help="search decoded transcripts and carved data for terms")
-    p.add_argument("--case", "-c", required=True, help="case name (case01) or folder path")
-    p.add_argument("--terms", "-t", nargs="+", required=True, help="search terms (keywords)")
-    p.add_argument("--model", "-m", help="GGUF model file for exact token alignment")
-    p.add_argument("--carved-only", action="store_true", help="search only carved data")
-    p.add_argument(
-        "--transcripts-only", action="store_true", help="search only decoded transcripts"
-    )
-    p.add_argument("--case-sensitive", action="store_true", help="perform case-sensitive search")
-    p.add_argument("--max-hits", type=int, default=100, help="max hits per term (default 100)")
-    p.add_argument("--json", action="store_true", help="output results in JSON format")
-    p.add_argument("--out", "-o", help="write JSON results to file path")
-    p.set_defaults(func=cmd_search)
+    sub.add_parser("search", help="search decoded transcripts and carved data for terms "
+                   "(tokentrail search -h)")
 
     a = ap.parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
     return a.func(a)

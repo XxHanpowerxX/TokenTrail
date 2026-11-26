@@ -1,19 +1,10 @@
-"""File-system records inside a disk image, for the times of carved items.
+"""File times for carved items, from the file systems in a disk image (pytsk3, optional).
 
-Carving reads the image as raw bytes, so a carved slot has no name and no file times. If the image
-holds a file system The Sleuth Kit can read (NTFS, ext2/3/4, FAT, exFAT, HFS+, APFS ...), its
-records still say which file's data starts where. This module walks every file system in the image
-(a partition table or a bare file system), including deleted names and TSK's $OrphanFiles (inodes
-or MFT entries whose name is gone), and maps the image offset of each file's first data byte to
-that file's record: path, modified / metadata-changed / opened / created times, and whether it is
-deleted. A carved item whose offset is in the map gets those times.
+Each file record (path, times, deleted or not) is keyed by the image offset of its first data
+byte. A carved item at that offset gets those times.
 
-What it cannot do: a deleted file whose record was reused, or whose block map the file system
-wiped on delete (Linux ext4 usually clears a deleted inode's extents), has no entry; small NTFS
-files whose data sits inside the MFT record (resident) have no data offset either.
-
-pytsk3 is optional: without it, or when no file system is found, the map is empty and carving
-works as before.
+Some files get no times. A deleted file may have its record reused, or its block map wiped
+(ext4). Small NTFS files sit inside the MFT and have no data offset.
 """
 
 from __future__ import annotations
@@ -33,7 +24,7 @@ def _time(meta, name: str) -> Optional[float]:
 
 
 def _first_data_offset(f, fs_offset: int, block_size: int) -> Optional[int]:
-    """Image offset of the first non-sparse block of the file's default data stream."""
+    """Image offset of the first non-sparse block of the file's data stream."""
     import pytsk3
 
     data_types = (pytsk3.TSK_FS_ATTR_TYPE_DEFAULT, pytsk3.TSK_FS_ATTR_TYPE_NTFS_DATA,
@@ -112,8 +103,7 @@ def _fs_type(pytsk3, ftype) -> str:
 
 
 def records_by_offset(image: Path) -> tuple[dict[int, dict], list[str]]:
-    """{image offset of a file's first data byte: its record} for every file system in the image,
-    and notes on what was read. Empty when pytsk3 is missing or no file system is found."""
+    """Return ({image offset of a file's first data byte: its record}, notes) for the image."""
     try:
         import pytsk3
     except ImportError:
