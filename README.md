@@ -5,6 +5,10 @@ session (slot-save) files, and process memory of engines such as Ollama and LM S
 TokenTrail rebuilds a role-attributed transcript from the stored token IDs, and, where
 only the KV cache remains, recovers the tokens from the layer-0 key/value tensors.
 
+**Scope.** Recovery from the KV cache (E2) and the model file check support the Qwen3 architecture only, and are
+validated on Qwen3-4B Thinking 2507 and Qwen3-8B (Q4_K_M). For any other model, TokenTrail runs E1 alone, which
+needs only the model's vocabulary; speaker turns are split for the ChatML and Llama 3 chat formats.
+
 ICT3215 Digital Forensics project, Singapore Institute of Technology (group PA-G_1):
 Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 

@@ -108,4 +108,4 @@ so the token **count moved to offset +20, the token array to +24**, and the KV b
 starts at `12 + 4 × (value at +8)` (classic layout: count +8, tokens +12).
 `tokentrail/extract.py` auto-detects which layout a file uses (a `-1` at offset 12
 ⇒ extended layout), so it reads both. The token IDs decode to text deterministically through the model's
-tokenizer — that is the court-grade transcript.
+tokenizer, so anyone with the same model file gets the same transcript.

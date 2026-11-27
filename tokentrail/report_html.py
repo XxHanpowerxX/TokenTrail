@@ -32,7 +32,9 @@ LIMITS = [
     "memory, which a normal RAM capture does not contain.",
     "Memory images: the words rebuilt from working memory are put in the order they sit in RAM. If the "
     "engine moved or reused parts of its memory during the chat, that order can be wrong.",
-    "Rebuilding words from the model's working memory (method 2) has been validated on Qwen3 4B and 8B "
+    "Rebuilding words from the model's working memory (method 2) and the model check work only for the Qwen3 "
+    "architecture; for any other model only the stored word list (method 1) is read. Method 2 has been "
+    "validated on Qwen3 4B and 8B "
     "(Q4_K_M) with llama.cpp b11793/b11889 slot files and Ollama/LM Studio process dumps. On raw RAM images "
     "it is limited unless the process memory is rebuilt first (#65).",
     "A file's last-access time is set by any read, including this tool's own acquisition and copies "
