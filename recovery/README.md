@@ -64,3 +64,5 @@ The V table (151,936 × 1,024 float32, 0.62 GB) is built on first use in about 3
 - On q8_0, ambiguous cluster cells have a median of 2,062 candidates, which says little more than "in the cluster".
 - An edit of `tokens[]` that swaps tokens inside the cluster, or between duplicates, is often not flagged (key check above).
 - One machine, one build, 16 threads. Floors are per model; other models need their own measurement.
+- Tables exist for F16 and q8_0 caches only; `to_cache` refuses any other cache type, and the memory scan does not look for one ([#106](https://github.com/XxHanpowerxX/TokenTrail/issues/106)).
+- In a memory dump, cells carry no sequence ID, so chats served at once from a shared (unified) cache can be joined into one session ([#105](https://github.com/XxHanpowerxX/TokenTrail/issues/105)). A slot file holds one sequence.

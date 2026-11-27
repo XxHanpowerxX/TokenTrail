@@ -42,6 +42,12 @@ LIMITS = [
     "Not checked yet: comparison with the chat application's own history to detect "
     "deleted chats, application-specific formats of Ollama and LM Studio, and recovery of deleted files "
     "from file-system records (deleted sessions are found in raw images by signature only).",
+    "Method 2 reads F16 and q8_0 caches only. If the engine was set to another cache type (for example "
+    "q4_0, an Ollama option), its working memory is not scanned: finding nothing does not mean there was "
+    "no chat.",
+    "Memory images: when one engine serves several chats at once from a shared cache (llama-server's "
+    "default), method 2 can join two chats into one conversation, because RAM does not record which chat "
+    "each cell belongs to (#105). Saved session files hold one chat each and are not affected.",
 ]
 
 GLOSSARY = [  # (term, description), shown as the report's "Glossary terms" table
