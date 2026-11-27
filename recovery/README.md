@@ -2,7 +2,7 @@
 
 A slot file holds two copies of the chat: the token IDs (`tokens[]`) and the KV cache. E1 and E2 are separate methods, one per copy. E1 looks up `tokens[]` in the model file's (GGUF) vocabulary. E2, this package, ignores `tokens[]` and recovers the chat from the layer-0 KV cache alone, by matching each V row against a table computed from the GGUF's weights. It is a lookup, not generation, and it also works with no `tokens[]` at all (damaged file, memory dump) or as a cross-check when `tokens[]` may be edited. Full definitions, and which files each reads: [Terms](../README.md#terms).
 
-Recovers tokens from a llama.cpp slot file's layer-0 V and marks each cell `confident`, `ambiguous` (candidates listed) or `duplicate` (identical rows, no token). Stored `tokens[]` (E1) can resolve open cells. `poc/` is imported read-only. Validated only for Qwen3 4B Thinking 2507 Q4_K_M on llama.cpp b11793. Results and how they were measured: [`experiments/e2_engine_table/`](../experiments/e2_engine_table/README.md).
+Recovers tokens from a llama.cpp slot file's layer-0 V and marks each cell `confident`, `ambiguous` (candidates listed) or `duplicate` (identical rows, no token). Stored `tokens[]` (E1) can resolve open cells. `poc/` is imported read-only. Qwen3 architecture only (other architectures are refused); validated on Qwen3-4B Thinking 2507 and Qwen3-8B, both Q4_K_M, with llama.cpp b11793 and b11889 slot files and Ollama and LM Studio process dumps ([`evidence/final_eval/`](../evidence/final_eval/README.md)). Results and how they were measured: [`experiments/e2_engine_table/`](../experiments/e2_engine_table/README.md).
 
 ## Method
 
