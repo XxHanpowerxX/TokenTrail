@@ -36,6 +36,7 @@ class TranscriptHits(unittest.TestCase):
         extract._build_synthetic_ext(slot, 4, tokens, kv_blob=extract._build_kv_section(6))
         self.image = b"\0" * 4096 + slot.read_bytes() + b"\0" * 512
         (self.root / "disk.img").write_bytes(self.image)
+        (self.root / "model.gguf").write_bytes(b"")  # read through the mocked tt_common.Model
         man = ingest(self.root / "disk.img", self.case, image=True, first_name="A")
         self.item = next(it for it in man["items"] if it["kind"] == "llama_slot")
 
@@ -47,13 +48,13 @@ class TranscriptHits(unittest.TestCase):
             "status": "ok",
             "shown": "e1",
             "e1": {"status": "ok", "turns": [turn]},
-            "model": {"path": "model.gguf"},
+            "model": {"path": str(self.root / "model.gguf")},
         }
         write_json(self.case.root / "recovered" / f"{self.item['id']}.json", rec)
 
     def test_hit_names_the_token_and_its_byte_in_the_image(self):
         self.recovered("Hi there password")
-        with mock.patch("tokentrail.search._model", return_value=Vocab()):
+        with mock.patch("tt_common.Model", return_value=Vocab()):
             hits = search(self.case, ["password", "there"])["hits"]
         self.assertEqual(
             [(h["keyword"], h["token"]) for h in hits], [("password", 4), ("there", 3)]
@@ -62,11 +63,11 @@ class TranscriptHits(unittest.TestCase):
             self.assertEqual(
                 struct.unpack_from("<i", self.image, h["offset"])[0], self.tokens[h["token"]]
             )
-            self.assertEqual(h["file"], str(self.root / "disk.img"))
+            self.assertEqual(Path(h["file"]), (self.root / "disk.img").resolve())  # 8.3 temp paths
 
     def test_no_token_is_guessed_when_the_text_does_not_match_the_tokens(self):
         self.recovered("Hi there passwords")  # not what the tokens decode to
-        with mock.patch("tokentrail.search._model", return_value=Vocab()):
+        with mock.patch("tt_common.Model", return_value=Vocab()):
             (h,) = search(self.case, ["passwords"])["hits"]
         self.assertEqual((h["token"], h["offset"]), (None, None))
         self.assertEqual(h["message"], 0)
