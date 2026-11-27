@@ -84,6 +84,7 @@ poc/                 proof of concept (frozen reference)
 tokentrail/          the examiner tool (menu, or python -m tokentrail ingest|recover|report|search)
 tokentrail.spec      PyInstaller spec; build_exe.py builds dist\tokentrail.exe on Windows
 acquisition/         Part A: capture scripts, deleted-file disk and public sample builders
+evidence/            Part A capture records and the final evaluation (manifests and hashes; the files are on the team drive)
 recovery/            model file check, E2 with a verdict per KV cell, key check (python -m recovery); used by the tool
 TokenTrail_User_Manual.pdf  user manual of the tool
 case/                examiner cases written by the tool (git-ignored)
