@@ -27,6 +27,17 @@ from tokentrail import HOME
 
 GENESIS = "0" * 64
 CASES = HOME / "case"
+UNREADABLE = {"utc": None, "action": "unreadable line", "user": "", "host": "", "details": {},
+              "prev_sha256": ""}
+
+
+def _entry(line: bytes) -> dict | None:
+    """One action log line as a dict, or None if it is cut, edited into invalid JSON or not UTF-8."""
+    try:
+        entry = json.loads(line)
+    except ValueError:  # JSONDecodeError and UnicodeDecodeError
+        return None
+    return entry if isinstance(entry, dict) else None
 
 
 def utc_now() -> str:
@@ -90,10 +101,15 @@ class Case:
         return hashlib.sha256(lines[-1]).hexdigest() if lines else GENESIS
 
     def actions(self) -> list[dict]:
-        """Return the action log entries."""
+        """Return the action log entries; a line that does not read is shown as "unreadable line"."""
         if not self.log_path.exists():
             return []
-        return [json.loads(x) for x in self.log_path.read_text(encoding="utf-8").splitlines() if x]
+        out = []
+        for line in self.log_path.read_bytes().splitlines():
+            if line:
+                entry = _entry(line)
+                out.append({**UNREADABLE, **entry} if entry is not None else dict(UNREADABLE))
+        return out
 
     def verify_log(self) -> tuple[bool, int | None]:
         """Return (intact, first broken line number) for the hash chain; (False, None) if missing."""
@@ -101,7 +117,8 @@ class Case:
             return False, None
         prev = GENESIS
         for n, line in enumerate(self.log_path.read_bytes().splitlines(), 1):
-            if json.loads(line).get("prev_sha256") != prev:
+            entry = _entry(line)
+            if entry is None or entry.get("prev_sha256") != prev:
                 return False, n
             prev = hashlib.sha256(line).hexdigest()
         return True, None

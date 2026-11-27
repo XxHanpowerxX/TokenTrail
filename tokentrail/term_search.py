@@ -208,7 +208,8 @@ def search_decoded_transcripts(
         man = manifest_items.get(item_id, {})
         ext = man.get("extraction") or {}
         base = r.get("offset") or man.get("offset") or 0
-        tokens_offset = ext.get("tokens_offset", 12)
+        # the manifest's tokens_offset is already a position in source_file (carved: in the image)
+        tokens_offset = ext.get("tokens_offset", base + 12)
         tokens = ext.get("tokens") or (r.get("e1") or {}).get("ids") or []
         if not tokens and case and man.get("carved_path") and (case.root / man["carved_path"]).exists():
             try:
@@ -226,18 +227,23 @@ def search_decoded_transcripts(
             hits += _turn_hits(
                 terms, turns, tokens, rec_model, case_sensitive, max_hits, item=item_id,
                 method=method, source_file=man.get("container") or r.get("source") or man.get("source") or "",
-                offset=lambda p, b=base, t=tokens_offset: b + t + p * 4,
+                offset=lambda p, t=tokens_offset: t + p * 4,
                 notes={"item_offset": base, "tokens_offset": tokens_offset})
 
     for mres in case.memory_results() if case and (case.root / "memory").exists() else []:
         for key, method in (("e2_sessions", "e2"), ("e1_token_runs", "e1")):
             for sess in mres.get(key, []):
                 off = sess.get("offset") or sess.get("blocks", [{}])[0].get("offset", 0)
+                if method == "e1" and not sess.get("truncated"):  # token p of the array in RAM
+                    step = sess.get("width", 4) * sess.get("stride", 1)
+                    offset = lambda p, o=off, s=step: o + p * s  # noqa: E731
+                else:  # an E2 token is a V row, and a trimmed array's start is not kept: no byte
+                    offset = lambda p: None  # noqa: E731
                 hits += _turn_hits(
                     terms, sess.get("turns", []), sess.get("tokens") or [], model, case_sensitive,
                     max_hits, item=f"{mres.get('ingest', 'memory')}-{sess.get('id', 'sess')}",
                     method=method, source_file=mres.get("input", ""),
-                    offset=lambda p, o=off: o + p * 4, notes={"session_offset": off})
+                    offset=offset, notes={"session_offset": off})
     return hits
 
 
@@ -311,7 +317,7 @@ def search_carved_data(
 
         if kind in ("llama_slot", "llama_session") or (path and path.name.endswith(".slot.bin")):
             tokens = ext.get("tokens") or []
-            tokens_offset = ext.get("tokens_offset", 12)
+            tokens_offset = ext.get("tokens_offset", base + 12)  # a position in source_file
             if not tokens and path:
                 try:
                     from tokentrail.layer0 import read_tokens
@@ -322,13 +328,13 @@ def search_carved_data(
             if tokens and model:
                 hits += _aligned_hits(
                     terms, tokens, model, case_sensitive, max_hits,
-                    lambda p, b=base, t=tokens_offset: b + t + p * 4, item=item_id, source_file=source_file,
+                    lambda p, t=tokens_offset: t + p * 4, item=item_id, source_file=source_file,
                     method="carved_slot_tokens",
                     notes={"carved_path": carved_path, "container_offset": base,
                            "tokens_offset": tokens_offset, "n_tokens": len(tokens)})
             if path:
                 hits += _raw_hits(path, terms, item_id=item_id, source_file=source_file, base_offset=base,
-                                  tokens_offset=tokens_offset, n_tokens=len(tokens), **search)
+                                  tokens_offset=tokens_offset - base, n_tokens=len(tokens), **search)
         elif kind in ("llama_token_array", "token_run"):
             tokens = ext.get("tokens") or []
             width, stride = ext.get("width", 4), ext.get("stride", 1)

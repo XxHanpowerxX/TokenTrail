@@ -236,12 +236,13 @@ def build(case: Case, search: dict | None = None) -> dict:
     actions = case.actions()
     bad_manifests = []  # ingests whose manifest is gone or differs from the hash logged when it was written
     for a in actions:
-        if a["action"] == "ingest":
-            label = a["details"]["ingest"]
+        d = a["details"] if isinstance(a["details"], dict) else {}
+        if a["action"] == "ingest" and d.get("ingest"):
+            label = d["ingest"]
             p = case.root / "ingest" / label / "manifest.json"
             if not p.exists():
                 bad_manifests.append(f"{label}: manifest missing, so its evidence is not in this report")
-            elif hashlib.sha256(p.read_bytes()).hexdigest() != a["details"]["manifest_sha256"]:
+            elif hashlib.sha256(p.read_bytes()).hexdigest() != d.get("manifest_sha256"):
                 bad_manifests.append(f"{label}: manifest changed after ingest")
     return {"case": case.meta(), "generated_utc": utc_now(), "log_intact": intact, "log_broken_at": broken,
             "log_entries": len(actions), "log_last_sha256": case._last_line_sha(),
@@ -764,8 +765,15 @@ def render(rep: dict) -> str:
                  for t, item, src, what in rep["timeline"])
     per_session = "".join(_session(r, rep["items"]) for r in rec)
     checks = "".join(_model_check(r) for r in rec) + "".join(_memory_model_check(m) for m in rep["memory"])
-    acts = "".join(f"<tr><td>{_when(x['utc'])}</td><td>{e(x['action'])}</td><td>{e(x['user'])}@{e(x['host'])}</td>"
-                   f"<td><code class='hash'>{e(x['prev_sha256'][:16])}…</code></td></tr>" for x in rep["actions"])
+    def when(t):  # a hand-edited log line may hold any value here
+        try:
+            return _when(t)
+        except (ValueError, TypeError, OverflowError, OSError):
+            return e(str(t))
+
+    acts = "".join(f"<tr><td>{when(x['utc'])}</td><td>{e(str(x['action']))}</td>"
+                   f"<td>{e(str(x['user']))}@{e(str(x['host']))}</td>"
+                   f"<td><code class='hash'>{e(str(x['prev_sha256'])[:16])}…</code></td></tr>" for x in rep["actions"])
 
     title = f"TokenTrail report: {c['case_id']}"
     return f"""<!doctype html>
