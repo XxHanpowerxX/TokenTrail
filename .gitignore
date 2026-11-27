@@ -1,4 +1,4 @@
-# ---------------------------------------------------------------- Python
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -15,7 +15,7 @@ venv/
 htmlcov/
 .ipynb_checkpoints/
 
-# ---------------------------------------------------------------- Editors / OS
+# Editors / OS
 .vscode/
 .idea/
 *.swp
@@ -23,7 +23,7 @@ htmlcov/
 Thumbs.db
 desktop.ini
 
-# ---------------------------------------------------------------- Public third-party downloads
+# Public third-party downloads
 # Re-fetched by poc/reproduce.ps1 (pinned versions, hashes in the README). Never commit.
 poc/third_party/
 poc/models/
@@ -31,7 +31,7 @@ poc/models/
 *.safetensors
 llama-*-bin-*.zip
 
-# ---------------------------------------------------------------- Regenerable outputs
+# Regenerable outputs
 poc/work/
 /work/
 *.npz
@@ -39,7 +39,7 @@ poc/work/
 !tests/recovery/data/layer0.npz
 *.npy
 
-# ---------------------------------------------------------------- Evidence
+# Evidence
 # Session files, memory and disk images live on the team drive; only their
 # hashed manifest.json is committed.
 **/slots/
@@ -56,7 +56,7 @@ poc/work/
 # Examiner cases written by tokentrail (manifests, carved slots, transcripts)
 /case/
 
-# ---------------------------------------------------------------- Logs
+# Logs
 # Run logs under poc/runs are kept: their hashes are recorded in manifest.json.
 *.log
 !poc/runs/*/server.log

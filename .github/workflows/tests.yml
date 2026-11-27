@@ -28,6 +28,8 @@ jobs:
           ruff format --check --line-length 100 recovery experiments tests
           ruff check --isolated --line-length 100 --select E,W,F,I,B,UP,SIM,D \
             --ignore D203,D213,D105,D104 recovery experiments
+          # the tool, scripts and capture code: unused names and undefined names only
+          ruff check --isolated --select F tokentrail scripts acquisition build_exe.py
 
       # Tests that need models or slot files skip unless TT_POC_DIR is set; the fixture in
       # tests/recovery/data/ covers the layer-0 K and V maths.
