@@ -684,17 +684,10 @@ def _scan_transposed_f16(
                         cur += n_fwd * 2
                 e_off = cur
 
-                if back_cols:
-                    back_cols.reverse()
-                    back_errs.reverse()
-                    run_rows = np.concatenate(back_cols + fwd_cols, axis=0)
-                    run_errs = np.concatenate(back_errs + fwd_errs, axis=0)
-                else:
-                    run_rows = np.concatenate(fwd_cols, axis=0)
-                    run_errs = np.concatenate(fwd_errs, axis=0)
-
+                cols, col_errs = back_cols[::-1] + fwd_cols, back_errs[::-1] + fwd_errs
                 covered.append((s_off, e_off))
-                if len(run_rows) >= min_cells:
+                # the batched re-check can reject the hit column itself: then there is no run
+                if sum(len(c) for c in cols) >= min_cells:
                     blocks.append(
                         KVBlock(
                             start=s_off,
@@ -702,8 +695,8 @@ def _scan_transposed_f16(
                             v_type="F16",
                             n_rot_v=0,
                             row_bytes=2,
-                            rows=run_rows,
-                            rel_dists=run_errs,
+                            rows=np.concatenate(cols, axis=0),
+                            rel_dists=np.concatenate(col_errs, axis=0),
                         )
                     )
 
