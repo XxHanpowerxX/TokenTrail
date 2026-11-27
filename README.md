@@ -17,7 +17,7 @@ Daniel Lai, Joshua Gay Jun Han, Lee Tze Hern, Tan Yehan.
 | File | What it is |
 |---|---|
 | [**tokentrail.exe**](https://github.com/XxHanpowerxX/TokenTrail/releases/latest/download/tokentrail.exe) | The tool, ready to run on Windows 10/11 (64-bit); no Python needed. Put it in a folder of its own on a writable drive (not the evidence drive) and double-click it. SHA-256: [tokentrail.exe.sha256](https://github.com/XxHanpowerxX/TokenTrail/releases/latest/download/tokentrail.exe.sha256) |
-| [**Source code (zip)**](https://github.com/XxHanpowerxX/TokenTrail/releases/download/v1.0.0/tokentrail-v1.0.0.zip) | The tool's source for v1.0.0: `pip install -r requirements.txt`, then `python -m tokentrail`. SHA-256: [tokentrail-v1.0.0.zip.sha256](https://github.com/XxHanpowerxX/TokenTrail/releases/download/v1.0.0/tokentrail-v1.0.0.zip.sha256) |
+| [**Source code (zip)**](https://github.com/XxHanpowerxX/TokenTrail/releases/download/v1.1.0/tokentrail-v1.1.0.zip) | The tool's source for v1.1.0: `pip install -r requirements.txt`, then `python -m tokentrail`. SHA-256: [tokentrail-v1.1.0.zip.sha256](https://github.com/XxHanpowerxX/TokenTrail/releases/download/v1.1.0/tokentrail-v1.1.0.zip.sha256) |
 | [**User manual (PDF)**](TokenTrail_User_Manual.pdf) | Installation, the menu, the workflow for each evidence type, the report, troubleshooting |
 
 All versions: [Releases](https://github.com/XxHanpowerxX/TokenTrail/releases).
