@@ -564,9 +564,10 @@ def collect_items(items: list[EvidenceItem], out_dir: str | Path,
         src = Path(it.source)
         if not src.is_file():
             continue
-        dest, i = out / f"{it.id}__{src.name}", 1
+        first = dest = out / f"{it.id}__{src.name}"
+        i = 1
         while dest.exists():
-            dest, i = out / f"{dest.stem}.{i}{dest.suffix}", i + 1
+            dest, i = first.with_name(f"{first.stem}.{i}{first.suffix}"), i + 1
         try:
             shutil.copy2(src, dest)
             it.collected_path = str(dest)

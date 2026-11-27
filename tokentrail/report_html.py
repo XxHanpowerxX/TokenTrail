@@ -596,6 +596,8 @@ def _keywords(search: dict | None) -> str:
         if h["where"] == "transcript":
             where = (f"{e(h['item'])} · {h['method'].upper()} · message {h['message'] + 1} "
                      f"({e(ROLE.get(h['role'], 'unattributed'))}{', reasoning' if h['in_reasoning'] else ''})")
+            if h.get("offset") is not None:  # older search.json files have no token field
+                where += f" · token {h['token']}, byte {h['offset']:,}"
         else:
             where = f"evidence <code>{e(os.path.basename(h['file']))}</code> @ byte {h['offset']:,} ({h['encoding']})"
         ctx = e(h["context"])
