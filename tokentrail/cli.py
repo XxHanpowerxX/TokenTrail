@@ -4,7 +4,7 @@ ingest   hash and record a slot file or a disk or memory image (read-only); carv
 recover  check the model, then run E1 (tokens[]) and E2 (layer-0 KV) and compare them;
          memory images are scanned for KV rows and token arrays (memkv)
 report   write <case>/<case id>.html, with keyword hits
-search   find terms in transcripts and carved data (tokentrail search -h)
+search   find keywords in the transcripts (and evidence bytes), with token and byte
 """
 
 import argparse
@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from tokentrail import HOME
+from tokentrail.acquire import MIN_TOKEN_RUN, VOCAB_MAX
 from tokentrail.case import Case, inside, resolve, utc_now, write_json
 from tokentrail.extract import sha256_file
 
@@ -604,25 +605,47 @@ def report(case: Case, keywords: list[str] | None = None, raw: bool = False) -> 
     return out
 
 
-def cmd_report(a) -> int:
-    """CLI wrapper of report()."""
+def _keywords(a) -> list[str]:
     words = list(a.keyword or [])
     if a.keywords_file:
         words += Path(a.keywords_file).read_text(encoding="utf-8").splitlines()
-    words = [w.strip() for w in words if w.strip()]
-    print(f"wrote {report(Case(resolve(a.case)), words, raw=a.raw)}")
+    return [w.strip() for w in words if w.strip()]
+
+
+def cmd_report(a) -> int:
+    """CLI wrapper of report()."""
+    print(f"wrote {report(Case(resolve(a.case)), _keywords(a), raw=a.raw)}")
+    return 0
+
+
+def cmd_search(a) -> int:
+    """CLI wrapper of search(): one line per hit, or the saved result as JSON."""
+    import json
+
+    from tokentrail.search import search
+
+    case = Case(resolve(a.case))
+    res = search(case, _keywords(a), raw=a.raw, case_sensitive=a.case_sensitive)
+    if a.json:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+    for h in res["hits"]:
+        if h["where"] == "transcript":
+            where = f"{h['item']} {h['method'].upper()} message {h['message'] + 1} ({h['role'] or 'no role'})"
+            if h["offset"] is not None:
+                where += f", token {h['token']}, byte {h['offset']:,}"
+        else:
+            where = f"{os.path.basename(h['file'])} byte {h['offset']:,} ({h['encoding']})"
+        print(f"{h['keyword']}: {where}: {h['context']}")
+    print(f"\n{len(res['hits'])} hit(s): " + ", ".join(f"{k} {n}" for k, n in res["counts"].items()))
+    print(f"wrote {case.root / 'search.json'}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     """Parse arguments and run one subcommand."""
-    argv = sys.argv[1:] if argv is None else argv
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    if argv[:1] == ["search"]:  # term_search parses its own options
-        from tokentrail import term_search
-
-        return term_search.main(argv[1:])
     ap = argparse.ArgumentParser(prog="tokentrail", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -645,9 +668,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--captured", type=_utc_time, metavar="TIME",
                    help="memory image: when it was captured, e.g. 2026-11-13T10:00:00Z (a time without a "
                    "zone is read as UTC); default: from a .dmp header, else the file's modified time")
-    p.add_argument("--vocab-size", type=int, default=262_144,
+    p.add_argument("--vocab-size", type=int, default=VOCAB_MAX,
                    help="the model's vocabulary size, for --mem-scan (Qwen 151936)")
-    p.add_argument("--min-run", type=int, default=16, help="shortest token array to report")
+    p.add_argument("--min-run", type=int, default=MIN_TOKEN_RUN, help="shortest token array to report")
     p.add_argument("--anchor-token", type=int, action="append", metavar="ID",
                    help="chat-template token that starts a token array (repeatable)")
     p.add_argument("--no-db", action="store_true",
@@ -674,8 +697,15 @@ def main(argv: list[str] | None = None) -> int:
                    help="also search the raw evidence bytes (UTF-8 and UTF-16LE; slow on large images)")
     p.set_defaults(func=cmd_report)
 
-    sub.add_parser("search", help="search decoded transcripts and carved data for terms "
-                   "(tokentrail search -h)")
+    p = sub.add_parser("search", help="search the case for keywords; saves <case>/search.json")
+    p.add_argument("--case", required=True, help="case name (case01) or folder path")
+    p.add_argument("--keyword", "-k", action="append", help="keyword to search for (repeatable)")
+    p.add_argument("--keywords-file", help="text file with one keyword per line")
+    p.add_argument("--raw", action="store_true",
+                   help="also search the raw evidence bytes (UTF-8 and UTF-16LE; slow on large images)")
+    p.add_argument("--case-sensitive", action="store_true", help="match upper and lower case exactly")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    p.set_defaults(func=cmd_search)
 
     a = ap.parse_args(argv)
     return a.func(a)
