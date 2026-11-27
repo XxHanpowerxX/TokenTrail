@@ -5,6 +5,8 @@ when the slot's token IDs and model file are at hand. Raw hits are the keyword a
 UTF-16LE in each evidence file. The result is saved to <case>/search.json and logged.
 """
 
+import bisect
+import itertools
 import os
 from pathlib import Path
 
@@ -14,100 +16,6 @@ from tokentrail.extract import sha256_file
 CONTEXT = 40  # characters (or bytes) of context on each side
 MAX_HITS = 100  # per keyword and place searched
 CHUNK = 16 << 20
-
-
-def _snippet(text: str, at: int, n: int) -> str:
-    a, b = max(0, at - CONTEXT), min(len(text), at + n + CONTEXT)
-    return ("…" if a else "") + text[a:b].replace("\n", " ") + ("…" if b < len(text) else "")
-
-
-def _model(path: str | None):
-    """The GGUF's tt_common.Model, else its vocabulary alone, else None."""
-    if not path or not os.path.isfile(path):
-        return None
-    try:
-        import recovery  # noqa: F401  (puts poc/src on sys.path)
-        from tt_common import Model
-
-        return Model(path)
-    except Exception:
-        try:
-            from tokentrail.cli import vocab_model
-
-            return vocab_model(path)
-        except Exception:
-            return None
-
-
-def _sources(case: Case):
-    """Yield (item, method, turns, ids, model path, file, tokens_offset) for every transcript."""
-    items = {it["id"]: it for it in case.items()}
-    for r in case.recovered():
-        it = items.get(r["item"], {})
-        ext = it.get("extraction") or {}
-        for method in ("e1", "e2"):
-            res = r.get(method) or {}
-            if res.get("status") == "ok":
-                # tokens_offset is a position in the file (for a carved slot: in the image)
-                yield (r["item"], method, res["turns"], ext.get("tokens") or [],
-                       (r.get("model") or {}).get("path"), it.get("container") or it.get("source"),
-                       ext.get("tokens_offset"))
-    for mres in case.memory_results():  # RAM keeps no token IDs with the turns: messages only
-        for key, method in (("e2_sessions", "e2"), ("e1_token_runs", "e1")):
-            for sess in mres.get(key, []):
-                if sess.get("status", "ok") == "ok":
-                    yield f"{mres['ingest']}-{sess['id']}", method, sess["turns"], [], None, None, None
-
-
-def _finds(text: str, kw: str, case_sensitive: bool):
-    """Start of each match of kw in text, at most MAX_HITS."""
-    hay, needle = (text, kw) if case_sensitive else (text.lower(), kw.lower())
-    at, n = hay.find(needle), 0
-    while at != -1 and n < MAX_HITS:
-        yield at
-        at, n = hay.find(needle, at + 1), n + 1
-
-
-def _transcript_hits(case: Case, keywords: list[str], case_sensitive: bool) -> list[dict]:
-    hits, models = [], {}  # each model loaded once, and let go after the search (it maps its file)
-    for item, method, turns, ids, model_path, file, tokens_offset in _sources(case):
-        model = None
-        if ids and tokens_offset is not None:
-            if model_path not in models:
-                models[model_path] = _model(model_path)
-            model = models[model_path]
-        for n, t in enumerate(turns):
-            a, pieces = t.get("start", 0), []
-            if model is not None:  # the turn's tokens, decoded together
-                from tt_common import token_bytes
-
-                try:
-                    pieces = [token_bytes(model, int(x), show_special=False) for x in ids[a:t.get("end", a)]]
-                except Exception:
-                    pieces = []
-            full = b"".join(pieces).decode("utf-8", "replace")
-            for field in ("text", "reasoning"):
-                text = t.get(field) or ""
-                # the text must be in the decoded tokens whole, or no token is named (nothing is guessed);
-                # the message is the last copy (its reasoning comes first), the reasoning the first
-                base = (full.rfind(text) if field == "text" else full.find(text)) if pieces and text else -1
-                for kw in keywords:
-                    for at in _finds(text, kw, case_sensitive):
-                        pos = None
-                        if base != -1 and "�" not in full[: base + at]:  # a broken character shifts bytes
-                            byte, end = len(full[: base + at].encode("utf-8")), 0
-                            for i, p in enumerate(pieces):
-                                end += len(p)
-                                if byte < end:
-                                    pos = a + i
-                                    break
-                        hits.append({"keyword": kw, "where": "transcript", "item": item,
-                                     "method": method, "message": n, "role": t["role"],
-                                     "in_reasoning": field == "reasoning", "position": at,
-                                     "token": pos, "file": file if pos is not None else None,
-                                     "offset": tokens_offset + 4 * pos if pos is not None else None,
-                                     "context": _snippet(text, at, len(kw))})
-    return hits
 
 
 def evidence_files(case: Case) -> list[str]:
@@ -154,7 +62,87 @@ def search(case: Case, keywords: list[str], raw: bool = False, case_sensitive: b
     keywords = [k for k in dict.fromkeys(k.strip() for k in keywords) if k]
     if not keywords:
         raise SystemExit("no keywords given")
-    hits = _transcript_hits(case, keywords, case_sensitive)
+    fold = (lambda x: x) if case_sensitive else str.lower
+    needles = [(kw, fold(kw)) for kw in keywords]
+
+    # every transcript: (item, method, turns, token IDs, model path, file, tokens_offset)
+    items = {it["id"]: it for it in case.items()}
+    sources = []
+    for r in case.recovered():
+        it = items.get(r["item"], {})
+        ext = it.get("extraction") or {}
+        for method in ("e1", "e2"):
+            if (r.get(method) or {}).get("status") == "ok":
+                # tokens_offset is a position in the file (for a carved slot: in the image)
+                sources.append((r["item"], method, r[method]["turns"], ext.get("tokens") or [],
+                                (r.get("model") or {}).get("path"), it.get("container") or it.get("source"),
+                                ext.get("tokens_offset")))
+    for mres in case.memory_results():  # RAM keeps no token IDs with the turns: messages only
+        for key, method in (("e2_sessions", "e2"), ("e1_token_runs", "e1")):
+            for sess in mres.get(key, []):
+                if sess.get("status", "ok") == "ok":
+                    sources.append((f"{mres['ingest']}-{sess['id']}", method, sess["turns"], [], None, None, None))
+
+    hits, models = [], {}  # each model loaded once per search, then let go (it maps its file)
+    for item, method, turns, ids, model_path, file, tokens_offset in sources:
+        exact = bool(ids) and tokens_offset is not None and model_path is not None
+        if exact and model_path not in models:
+            models[model_path] = None
+            if os.path.isfile(model_path):
+                import recovery  # noqa: F401  (puts poc/src on sys.path)
+                from tt_common import Model
+
+                try:
+                    models[model_path] = Model(model_path)
+                except Exception:  # an architecture tt_common refuses: its vocabulary alone
+                    from tokentrail.cli import vocab_model
+
+                    try:
+                        models[model_path] = vocab_model(model_path)
+                    except Exception:
+                        pass
+        model = models.get(model_path) if exact else None
+        for n, t in enumerate(turns):
+            a, decoded = t.get("start", 0), None
+            for field in ("text", "reasoning"):
+                text = t.get(field) or ""
+                hay, base = fold(text), None
+                for kw, needle in needles:
+                    at, found = hay.find(needle), 0
+                    while at != -1 and found < MAX_HITS:
+                        pos = None
+                        if model is not None:
+                            if decoded is None:  # the turn's tokens decoded together, once
+                                from tt_common import token_bytes
+
+                                try:
+                                    pieces = [token_bytes(model, int(x), show_special=False)
+                                              for x in ids[a:t.get("end", a)]]
+                                except Exception:
+                                    pieces = []
+                                full = b"".join(pieces).decode("utf-8", "replace")
+                                # byte end of each token; first broken character; plain ASCII or not
+                                decoded = (full, list(itertools.accumulate(map(len, pieces))),
+                                           full.find("�"), full.isascii())
+                            full, ends, broken, ascii_only = decoded
+                            if base is None:  # the text must be in the decoded tokens whole, or no token
+                                # is named (nothing is guessed); a message is the last copy, as its
+                                # reasoning comes first
+                                base = full.rfind(text) if field == "text" else full.find(text)
+                            c = base + at
+                            if ends and base != -1 and not 0 <= broken < c:  # a broken character shifts bytes
+                                byte = c if ascii_only else len(full[:c].encode("utf-8"))
+                                i = bisect.bisect_right(ends, byte)
+                                pos = a + i if i < len(ends) else None
+                        lo, hi = max(0, at - CONTEXT), min(len(text), at + len(kw) + CONTEXT)
+                        hits.append({"keyword": kw, "where": "transcript", "item": item, "method": method,
+                                     "message": n, "role": t["role"], "in_reasoning": field == "reasoning",
+                                     "position": at, "token": pos, "file": file if pos is not None else None,
+                                     "offset": tokens_offset + 4 * pos if pos is not None else None,
+                                     "context": ("…" if lo else "") + text[lo:hi].replace("\n", " ")
+                                     + ("…" if hi < len(text) else "")})
+                        at, found = hay.find(needle, at + 1), found + 1
+
     searched = ["recovered transcripts (E1 and E2, slot files and memory images)"]
     if raw:
         for p in evidence_files(case):
