@@ -10,6 +10,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 # the repository root, when run as a script
@@ -200,6 +201,24 @@ class MemKVTests(unittest.TestCase):
         self.assertEqual(sess["offset"], len(noise) + len(head))
         self.assertEqual(sess["cells_total"], n)
         self.assertEqual(sess["turns"][1]["text"], "Hello world secret")
+
+    def test_transposed_hit_rejected_by_the_batched_recheck_is_skipped(self):
+        """A column that matches alone but fails the batched re-check is no run; E2 must not crash."""
+        tbl = self.tables.for_cache("F16", 0)
+        rows = tbl.rows[tbl.row_of[CONV]].astype(np.float16)
+        tensor = np.zeros((rows.shape[1], 512), dtype=np.float16)
+        tensor[:, : len(rows)] = rows.T
+        dump = self.root / "ram_transposed_recheck.dmp"
+        dump.write_bytes(bytes(2048) + tensor.tobytes() + bytes(1024))
+        real = memkv._min_rel_errors
+
+        def single_columns_only(table, q, tol, *a, **k):
+            errs = real(table, q, tol, *a, **k)
+            return errs if len(q) == 1 else np.ones(len(q))
+
+        with mock.patch.object(memkv, "_min_rel_errors", side_effect=single_columns_only):
+            res = memkv.analyze_memory(dump, self.model_path, tables=self.tables, ctx_sizes=[512])
+        self.assertFalse([n for n in res["not_found"] if n.startswith("E2 could not run")])
 
     def test_rows_hidden_in_dense_f16_data_are_found_and_the_rest_is_skipped(self):
         """Dense F16 data: the prefix lookup skips it, and the real run is still found.

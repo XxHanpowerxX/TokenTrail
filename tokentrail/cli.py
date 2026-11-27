@@ -450,7 +450,9 @@ def _memory_line(res: dict) -> str:
     if res["status"] != "ok":
         return f"{label:20s} failed  {res['error']}"
     f = res["found"]
-    return (f"{label:20s} ok      E2 (KV rows) {f['kv_v_sessions']} conversation(s), {f['kv_v_cells']} cells | "
+    e2_failed = next((n for n in res.get("not_found", []) if n.startswith("E2 could not run")), None)
+    e2 = e2_failed or f"E2 (KV rows) {f['kv_v_sessions']} conversation(s), {f['kv_v_cells']} cells"
+    return (f"{label:20s} ok      {e2} | "
             f"E1 (token arrays) {f['token_runs']} | chat text {f['chat_text_fragments']} | "
             f"model {os.path.basename(res['model']['path'])}")
 
