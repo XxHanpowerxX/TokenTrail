@@ -112,7 +112,7 @@ class TestTranscriptSearch(unittest.TestCase):
                     "carved_path": "ingest/I01/carved/00000.slot.bin",
                     "extraction": {
                         "tokens": tokens,
-                        "tokens_offset": 12,
+                        "tokens_offset": 4096 + 12,  # acquire stores it as a position in the image
                         "n_tokens": len(tokens),
                     },
                 }
@@ -169,7 +169,7 @@ class TestTranscriptSearch(unittest.TestCase):
         self.assertEqual(h.role, "user")
         self.assertEqual(h.source_file, str(self.root / "evidence.raw"))
 
-        # container_offset(4096) + tokens_offset(12) + pos(10)*4 = 4148
+        # slot at 4096, tokens[] 12 bytes into it, token 10
         expected_offset = 4096 + 12 + 10 * 4
         self.assertEqual(h.file_offset, expected_offset)
         self.assertIn("there", h.context)
@@ -257,7 +257,7 @@ class TestCarvedDataSearch(unittest.TestCase):
                     "carved_path": "ingest/I01/carved/00000.slot.bin",
                     "extraction": {
                         "tokens": token_words,
-                        "tokens_offset": 12,
+                        "tokens_offset": 8192 + 12,  # a position in mem.raw, as acquire stores it
                         "n_tokens": len(token_words),
                     },
                 }
