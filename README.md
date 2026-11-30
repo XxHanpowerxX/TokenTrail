@@ -60,7 +60,7 @@ These names are used across the repo. Each says what it reads, and from which fi
 
 A small public sample lets anyone check TokenTrail against a known answer. It holds two short invented chats on Qwen3-4B (llama.cpp b11793), their slot files, a copy with `tokens[]` edited, the expected output, and a `manifest.json` with every file's SHA-256.
 
-Sample folder: **DRIVE-LINK-PENDING**
+Sample folder: [drive_upload](https://drive.google.com/drive/folders/1LxA0Q4kzB5NA8NmjoR8LTZ8NxuLI6grH)
 
 1. **Download.** Clone this repo and run `pip install -r requirements.txt`. Put the sample folder in `work/public_sample/`, and save the [model](https://registry.ollama.ai/v2/library/qwen3/blobs/sha256:3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f) as `poc/models/qwen3-4b.gguf` (SHA-256 `3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f`).
 2. **Check the hashes.** Compare `manifest.json` with the table below, then run `python acquisition/verify_sample.py work/public_sample`.
